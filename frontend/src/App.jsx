@@ -302,9 +302,7 @@ export default function App() {
           <div>
             <h3>Hệ thống chi nhánh</h3>
             <ul className="footer-links">
-              <li>GoLane Quận 7 · Nguyễn Thị Thập</li>
-              <li>GoLane Thủ Đức · Võ Văn Ngân</li>
-              <li>GoLane Bình Thạnh · Điện Biên Phủ</li>
+              <li>GoLane Quận 7 · 19 Nguyễn Hữu Thọ</li>
             </ul>
           </div>
 

@@ -68,25 +68,9 @@ def seed_default_accounts():
                 "full_name": "Trần Văn Quầy (CN Quận 7)",
                 "phone": "0902222222",
                 "role": "STAFF",
-                "station_id": 1,  # GoLane Quận 7 (xem menu-service/app/seed.py)
+                "station_id": 1,  # GoLane Quận 7, chi nhánh duy nhất của bản demo (xem menu-service/app/seed.py)
             },
-            {
-                "email": "staff2@drivethru.vn",
-                "password": "Password123",
-                "full_name": "Lê Thị Thu Ngân (CN Thủ Đức)",
-                "phone": "0903333333",
-                "role": "STAFF",
-                "station_id": 2,  # GoLane Thủ Đức
-            },
-            {
-                "email": "staff3@drivethru.vn",
-                "password": "Password123",
-                "full_name": "Phạm Minh Khoa (CN Bình Thạnh)",
-                "phone": "0904444444",
-                "role": "STAFF",
-                "station_id": 3,  # GoLane Bình Thạnh
-            },
-            # Bếp: mỗi chi nhánh một tài khoản, chỉ vào được màn hình Bếp của chi nhánh đó
+            # Bếp: chỉ vào được màn hình Bếp của chi nhánh mình
             {
                 "email": "kitchen1@drivethru.vn",
                 "password": "Password123",
@@ -94,22 +78,6 @@ def seed_default_accounts():
                 "phone": "0905555551",
                 "role": "KITCHEN",
                 "station_id": 1,
-            },
-            {
-                "email": "kitchen2@drivethru.vn",
-                "password": "Password123",
-                "full_name": "Bếp GoLane Thủ Đức",
-                "phone": "0905555552",
-                "role": "KITCHEN",
-                "station_id": 2,
-            },
-            {
-                "email": "kitchen3@drivethru.vn",
-                "password": "Password123",
-                "full_name": "Bếp GoLane Bình Thạnh",
-                "phone": "0905555553",
-                "role": "KITCHEN",
-                "station_id": 3,
             },
             {
                 "email": "khachhang@drivethru.vn",
@@ -136,6 +104,9 @@ def seed_default_accounts():
                     station_id=acc["station_id"],
                 )
                 db.add(user)
+        # Tài khoản mẫu của 2 chi nhánh đã bỏ (database cũ): khóa lại, không xóa
+        retired = ["staff2@drivethru.vn", "staff3@drivethru.vn", "kitchen2@drivethru.vn", "kitchen3@drivethru.vn"]
+        db.query(User).filter(User.email.in_(retired)).update({User.is_active: False}, synchronize_session=False)
         db.commit()
         logger.info(">>> Đã kiểm tra và tạo sẵn các tài khoản mẫu trong auth_db!")
     except Exception as e:

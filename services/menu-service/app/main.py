@@ -7,7 +7,7 @@ from sqlalchemy import inspect, text
 from app import config, models  # noqa: F401
 from app.database import Base, SessionLocal, engine
 from app.routers import catalog, internal, stations
-from app.seed import fill_prep_minutes, rename_old_brand, seed_if_empty
+from app.seed import fill_prep_minutes, rename_old_brand, retire_sample_stations, seed_if_empty
 
 
 def add_missing_columns() -> bool:
@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI):
         with SessionLocal() as db:
             seed_if_empty(db)
             rename_old_brand(db)
+            retire_sample_stations(db)
             if added_prep:
                 fill_prep_minutes(db)
     yield

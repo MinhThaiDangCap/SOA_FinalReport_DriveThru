@@ -186,9 +186,11 @@ bash scripts/check-db-isolation.sh
 | Vai trò | Email | Cửa hàng |
 |---|---|---|
 | Admin | `admin@drivethru.vn` | Toàn hệ thống |
-| Nhân viên trạm 1 / trạm 2 | `staff1@drivethru.vn` / `staff2@…` / `staff3@…` | 1 Quận 7 / 2 Thủ Đức / 3 Bình Thạnh |
-| Bếp | `kitchen1@drivethru.vn` / `kitchen2@…` / `kitchen3@…` | 1 Quận 7 / 2 Thủ Đức / 3 Bình Thạnh |
+| Nhân viên trạm 1 / trạm 2 | `staff1@drivethru.vn` | GoLane Quận 7 |
+| Bếp | `kitchen1@drivethru.vn` | GoLane Quận 7 |
 | Khách hàng | `khachhang@drivethru.vn` | — |
+
+Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ thống vẫn hỗ trợ nhiều chi nhánh, admin thêm chi nhánh và tạo tài khoản nhân viên / bếp cho chi nhánh đó ở `/admin`. Database tạo từ bản cũ (3 chi nhánh): khi khởi động, chi nhánh Thủ Đức, Bình Thạnh tự chuyển sang ngừng hoạt động và tài khoản `staff2/3`, `kitchen2/3` bị khóa (không xóa dữ liệu). Muốn làm sạch hẳn: `docker compose down -v` rồi chạy lại.
 
 **Kịch bản nên thử** (mở 4 cửa sổ: khách trên điện thoại, nhân viên trạm, bếp, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
