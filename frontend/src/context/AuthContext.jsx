@@ -17,7 +17,7 @@ function readUser() {
 }
 
 /**
- * Lưu phiên đăng nhập. user.role là ADMIN, STAFF hoặc CUSTOMER (chữ hoa).
+ * Lưu phiên đăng nhập. user.role là ADMIN, STAFF (trạm 1), DELIVERY (trạm 2), KITCHEN hoặc CUSTOMER (chữ hoa).
  * Dạng user: { id, email, full_name, phone, role, station_id, ... }
  */
 export function AuthProvider({ children }) {

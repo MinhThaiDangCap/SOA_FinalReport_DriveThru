@@ -45,8 +45,8 @@ AUTH_REGISTRATIONS_TOTAL = Counter(
 
 
 # Tài khoản do ADMIN quản lý, luôn gắn với một chi nhánh:
-# STAFF = nhân viên trạm 1 / trạm 2, KITCHEN = bếp
-STAFF_ROLES = ("STAFF", "KITCHEN")
+# STAFF = nhân viên trạm 1 (nhận đơn, thu tiền), DELIVERY = nhân viên trạm 2 (giao món), KITCHEN = bếp
+STAFF_ROLES = ("STAFF", "DELIVERY", "KITCHEN")
 
 
 def seed_default_accounts():
@@ -65,10 +65,18 @@ def seed_default_accounts():
             {
                 "email": "staff1@drivethru.vn",
                 "password": "Password123",
-                "full_name": "Trần Văn Quầy (CN Quận 7)",
+                "full_name": "Trần Văn Quầy (Trạm 1 CN Quận 7)",
                 "phone": "0902222222",
                 "role": "STAFF",
                 "station_id": 1,  # GoLane Quận 7, chi nhánh duy nhất của bản demo (xem menu-service/app/seed.py)
+            },
+            {
+                "email": "delivery1@drivethru.vn",
+                "password": "Password123",
+                "full_name": "Võ Thị Giao (Trạm 2 CN Quận 7)",
+                "phone": "0906666661",
+                "role": "DELIVERY",
+                "station_id": 1,
             },
             # Bếp: chỉ vào được màn hình Bếp của chi nhánh mình
             {

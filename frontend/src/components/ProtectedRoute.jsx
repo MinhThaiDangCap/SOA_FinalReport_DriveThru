@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 
 /** Trang chính của từng vai trò: nhân viên trạm, bếp, admin ở trang quản trị. */
 export function homePath(role) {
-  return { STAFF: '/staff', KITCHEN: '/kitchen', ADMIN: '/admin' }[role] || '/'
+  return { STAFF: '/staff', DELIVERY: '/staff', KITCHEN: '/kitchen', ADMIN: '/admin' }[role] || '/'
 }
 
 /**

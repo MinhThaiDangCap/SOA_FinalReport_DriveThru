@@ -29,7 +29,8 @@ import StaffPage from "./pages/StaffPage.jsx";
 
 const ROLE_BADGE = {
   CUSTOMER: "Khách hàng",
-  STAFF: "Nhân viên trạm",
+  STAFF: "Nhân viên trạm 1",
+  DELIVERY: "Nhân viên trạm 2",
   KITCHEN: "Bếp",
   ADMIN: "Quản trị viên",
 };
@@ -97,14 +98,14 @@ export default function App() {
                   Giỏ hàng <span className="badge">{totalQuantity}</span>
                 </Link>
               )}
-            {user?.role === "STAFF" && (
+            {(user?.role === "STAFF" || user?.role === "DELIVERY") && (
               <NavLink
                 to="/staff"
                 className={({ isActive }) =>
                   `topbar-link${isActive ? " active" : ""}`
                 }
               >
-                Trạm 1 / Trạm 2
+                {user.role === "STAFF" ? "Trạm 1" : "Trạm 2"}
               </NavLink>
             )}
             {user?.role === "KITCHEN" && (
@@ -202,7 +203,7 @@ export default function App() {
           <Route
             path="/staff"
             element={
-              <ProtectedRoute roles={["STAFF"]}>
+              <ProtectedRoute roles={["STAFF", "DELIVERY"]}>
                 <StaffPage />
               </ProtectedRoute>
             }

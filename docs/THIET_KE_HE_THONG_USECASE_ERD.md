@@ -12,7 +12,7 @@ Mô hình vận hành **2 trạm**: khách đặt trước trên web (chưa tr�
 1. **Khách hàng (`CUSTOMER`)**: Đặt món trước, nhận mã, thanh toán tại trạm 1, theo dõi đơn, hủy đơn chưa thanh toán, đánh giá.
 2. **Nhân viên trạm 1 (`STAFF`)**: Tìm đơn theo mã / biển số, đối chiếu biển số qua camera, nhận đơn và thu tiền mặt (hoặc chờ khách trả ZaloPay), sửa biển số sau khi xác minh, hủy đơn quá hạn giữ.
 3. **Bếp (`KITCHEN`)**: Báo hết món (bếp biết nguyên liệu), làm món theo hàng đợi ưu tiên, in phiếu dán lên túi, báo món đã xong.
-4. **Nhân viên trạm 2 (`STAFF`)**: Nghe mã khách đọc, đối chiếu biển số, giao món. (Trạm 1 và trạm 2 dùng chung vai trò `STAFF`, khác màn hình; trên sơ đồ tách 2 tác nhân vì là 2 vị trí làm việc.)
+4. **Nhân viên trạm 2 (`DELIVERY`)**: Nghe mã khách đọc, đối chiếu biển số, giao món. Tài khoản riêng, chỉ thấy màn hình trạm 2; không nhận đơn, thu tiền hay hủy đơn (việc của trạm 1), ngược lại trạm 1 không giao món.
 5. **Quản trị viên (`ADMIN`)**: Quản lý cửa hàng, thực đơn, mã giảm giá, tài khoản nhân viên trạm / bếp, xem thống kê; làm thay được việc của bếp và trạm 2 khi cần.
 6. **ZaloPay Sandbox (hệ thống ngoài)**: Thu tiền online (QR, thẻ ATM, thẻ quốc tế), gửi callback và cho tra cứu trạng thái giao dịch.
 
@@ -109,10 +109,10 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC12** | Thu tiền mặt | Nhân viên trạm 1 | `payment-service`, `order-service` | Ghi giao dịch `CASH` rồi báo `order-service` `AWAITING_PAYMENT → CONFIRMED` (vào bếp). Bấm lại vẫn an toàn. |
 | **UC13** | Sửa biển số xe | Khách (khi đơn còn treo), Nhân viên trạm 1 | `order-service` | Biển số không khớp: xác minh tên / 3 số cuối SĐT rồi sửa; ghi lịch sử người sửa. |
 | **UC14–15** | Chế biến món, In phiếu | Bếp | `order-service` | Hàng đợi bếp: đơn đang làm → đơn chờ quá 10 phút → **đơn làm nhanh trước**. In phiếu 80mm (mã, biển số, món) dán lên túi. `CONFIRMED → PREPARING → READY`; giờ dự kiến tính lại cho cả hàng đợi. |
-| **UC16** | Báo hết món | Bếp | `menu-service` | Chỉ ở chi nhánh của mình (STAFF không có quyền này). |
+| **UC16** | Báo hết món | Bếp | `menu-service` | Chỉ ở chi nhánh của mình (nhân viên trạm không có quyền này). |
 | **UC17** | Giao món tại trạm 2 | Nhân viên trạm 2 | `order-service` | Khách đọc mã, đối chiếu biển số, `READY → COMPLETED`. |
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service` | Chỉ đơn `COMPLETED`, mỗi đơn 1 lần; 1–2 sao bắt buộc lý do. |
-| **UC18–21** | Quản trị | Admin | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / KITCHEN theo chi nhánh, mã giảm giá, thống kê. |
+| **UC18–21** | Quản trị | Admin | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN theo chi nhánh, mã giảm giá, thống kê. |
 
 ---
 
@@ -147,7 +147,7 @@ erDiagram
         varchar hashed_password
         varchar full_name
         varchar phone
-        varchar role "CUSTOMER | STAFF | KITCHEN | ADMIN"
+        varchar role "CUSTOMER | STAFF | DELIVERY | KITCHEN | ADMIN"
         int station_id "Logical -> menu_db.stations.id"
         boolean is_active
         datetime created_at
@@ -313,8 +313,8 @@ erDiagram
 | `hashed_password` | `VARCHAR(255)` | `NOT NULL` | Mật khẩu đã băm bằng `bcrypt` |
 | `full_name` | `VARCHAR(100)` | `NOT NULL` | Họ và tên |
 | `phone` | `VARCHAR(20)` | `NULL` | Số điện thoại (10 số) |
-| `role` | `VARCHAR(20)` | `NOT NULL, DEFAULT 'CUSTOMER'` | Vai trò: `CUSTOMER`, `STAFF` (trạm 1 / trạm 2), `KITCHEN` (bếp), `ADMIN` |
-| `station_id` | `INTEGER` | `NULL` | Tham chiếu logic `stations.id` (bắt buộc với `STAFF`, `KITCHEN`) |
+| `role` | `VARCHAR(20)` | `NOT NULL, DEFAULT 'CUSTOMER'` | Vai trò: `CUSTOMER`, `STAFF` (trạm 1), `DELIVERY` (trạm 2), `KITCHEN` (bếp), `ADMIN` |
+| `station_id` | `INTEGER` | `NULL` | Tham chiếu logic `stations.id` (bắt buộc với `STAFF`, `DELIVERY`, `KITCHEN`) |
 | `is_active` | `BOOLEAN` | `NOT NULL, DEFAULT TRUE` | Trạng thái hoạt động (Khóa/Mở tài khoản) |
 | `created_at` | `TIMESTAMP` | `NOT NULL` | Thời điểm tạo |
 

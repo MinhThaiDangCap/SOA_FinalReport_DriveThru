@@ -4,7 +4,7 @@ import { createStaff, getStaff, toggleStaff } from '../../api/admin.js'
 import { errorMessage } from '../../api/client.js'
 
 const EMPTY = { full_name: '', email: '', phone: '', password: '', station_id: '', role: 'STAFF' }
-const ROLE_NAME = { STAFF: 'Nhân viên trạm', KITCHEN: 'Bếp' }
+const ROLE_NAME = { STAFF: 'Nhân viên trạm 1', DELIVERY: 'Nhân viên trạm 2', KITCHEN: 'Bếp' }
 
 export default function StaffTab({ stations }) {
   const [staff, setStaff] = useState(null)
@@ -109,7 +109,8 @@ export default function StaffTab({ stations }) {
             <label className="field">
               Vai trò
               <select value={form.role} onChange={set('role')}>
-                <option value="STAFF">Nhân viên trạm (trạm 1 / trạm 2)</option>
+                <option value="STAFF">Nhân viên trạm 1 (nhận đơn, thu tiền)</option>
+                <option value="DELIVERY">Nhân viên trạm 2 (giao món)</option>
                 <option value="KITCHEN">Bếp</option>
               </select>
             </label>
