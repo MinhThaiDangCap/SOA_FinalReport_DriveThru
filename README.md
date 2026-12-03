@@ -34,7 +34,7 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
      │               │                  │                │                  │
      └───────────────┴──────── PostgreSQL :5433 (5 database, 5 tài khoản riêng) ──┘
 
-  order-service ──▶ menu-service      (lấy giá món, kiểm tra còn hàng, số phút làm món)
+  order-service ──▶ menu-service      (lấy giá món, kiểm tra còn hàng, số phút làm món, công suất bếp)
   payment-service ─▶ order-service    (đã thu tiền mặt / ZaloPay ở trạm 1: đưa đơn vào bếp)
   order-service ──▶ payment-service   (kiểm tra đơn đã thanh toán trước khi hủy)
   feedback-service ─▶ order-service   (kiểm tra đơn đã hoàn thành)
@@ -45,9 +45,9 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
 
 | Service | Cổng | Database | Chức năng |
 |---|---|---|---|
-| `auth-service` | 8001 | `auth_db` | Đăng ký, đăng nhập, JWT, tài khoản nhân viên trạm 1, trạm 2 và bếp |
-| `menu-service` | 8002 | `menu_db` | Cửa hàng, danh mục, món ăn, tình trạng còn/hết món |
-| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, mã giảm giá |
+| `auth-service` | 8001 | `auth_db` | Đăng ký, đăng nhập, JWT, tài khoản trạm 1, trạm 2, bếp và quản lý cửa hàng |
+| `menu-service` | 8002 | `menu_db` | Cửa hàng (công suất bếp), danh mục, món ăn (số phút làm), còn / hết món, bếp báo hết món và quản lý duyệt |
+| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, ước lượng giờ xong, mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn nhận trễ |
 | `payment-service` | 8004 | `payment_db` | Thanh toán ZaloPay và thu tiền mặt tại trạm 1 |
 | `feedback-service` | 8005 | `feedback_db` | Đánh giá 1–5 sao, thống kê theo cửa hàng |
 | `gateway` | **8080** | — | Giao diện web và định tuyến API tới các service |
@@ -366,6 +366,12 @@ Tiền chỉ thu ở trạm 1, khi khách đã có mặt, rồi đơn mới vào
 
 **Xe tới mà món chưa xong thì có làm kẹt làn không?**
 Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" khách mới được mời ra trạm 2, nên trạm 2 lúc nào cũng giao được ngay.
+
+**Thời gian chờ của một đơn tính thế nào?**
+Giờ xong = lúc bếp có chỗ rảnh sớm nhất + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Bếp làm được `kitchen_capacity` đơn cùng lúc; khi bằng 1 thì đúng công thức "thời gian chờ của đơn trước + thời gian làm đơn này", khi lớn hơn 1 thì mỗi đơn vào chỗ rảnh sớm nhất. Đây là ước tính, được tính lại mỗi lần bếp bấm "Bắt đầu làm" / "Món đã xong"; giờ hẹn của từng đơn chỉ chốt khi bếp bắt đầu làm để không hứa sai với khách.
+
+**Sao admin không xem được từng đơn?**
+Admin quản lý cả chuỗi nên chỉ cần số liệu tổng (doanh thu, số đơn, tỉ lệ nhận trễ theo cửa hàng). Theo dõi từng đơn là việc của quản lý cửa hàng; API đơn hàng trả `403` với `ADMIN`, nên admin cũng không gọi thẳng API để xem được.
 
 **Bếp làm đơn theo thứ tự nào?**
 Đơn làm nhanh trước để giảm thời gian chờ trung bình; đơn đã chờ quá 10 phút được đẩy lên đầu để không bị chen mãi. Giờ hẹn xong của một đơn chỉ được đặt khi bếp bấm "Bắt đầu làm".
