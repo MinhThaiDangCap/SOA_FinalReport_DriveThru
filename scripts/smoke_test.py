@@ -6,7 +6,7 @@ Chạy sau khi `docker compose up -d --build` (chỉ cần Python 3, không cầ
     python scripts/smoke_test.py --base-url https://<domain>.ngrok-free.app   # qua ngrok
 
 Script đi hết một vòng nghiệp vụ như người dùng thật và dừng ở bước đầu tiên bị sai:
-đăng nhập 4 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
+đăng nhập 5 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
 -> bếp làm món (đơn nhanh trước) -> trạm 2 giao món -> khách đánh giá
 -> trạm 1 nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal).
 Dữ liệu tạo ra là đơn và đánh giá thật trong database (tài khoản mẫu, cửa hàng 1).
@@ -77,14 +77,16 @@ def main():
     print("1. Đăng nhập (auth-service)")
     tokens = {}
     for role, email in (("khách", "khachhang@drivethru.vn"),
-                        ("nhân viên trạm", "staff1@drivethru.vn"),
+                        ("nhân viên trạm 1", "staff1@drivethru.vn"),
+                        ("nhân viên trạm 2", "delivery1@drivethru.vn"),
                         ("bếp", "kitchen1@drivethru.vn"),
                         ("admin", "admin@drivethru.vn")):
         data = expect(api, f"Đăng nhập {role}", "POST", "/api/auth/login", 200,
                       body={"email": email, "password": PASSWORD})
         tokens[role] = data["access_token"]
-    customer, staff, kitchen, admin = (tokens["khách"], tokens["nhân viên trạm"],
-                                       tokens["bếp"], tokens["admin"])
+    customer, staff, delivery, kitchen, admin = (
+        tokens["khách"], tokens["nhân viên trạm 1"], tokens["nhân viên trạm 2"],
+        tokens["bếp"], tokens["admin"])
     expect(api, "Sai mật khẩu bị từ chối", "POST", "/api/auth/login", 401,
            body={"email": "khachhang@drivethru.vn", "password": "SaiMatKhau1"})
 
@@ -134,23 +136,29 @@ def main():
     queue = expect(api, "Hàng đợi bếp", "GET", "/api/orders/kitchen", 200, token=kitchen)
     ids = [o["id"] for o in queue]
     check("Bếp thấy cả 2 đơn đã trả tiền", oid in ids and quick["id"] in ids, ids)
-    expect(api, "Nhân viên trạm không làm việc của bếp -> 403", "PATCH", f"/api/orders/{oid}/status",
+    expect(api, "Nhân viên trạm 1 không làm việc của bếp -> 403", "PATCH", f"/api/orders/{oid}/status",
            403, token=staff, body={"status": "PREPARING"})
     for st in ("PREPARING", "READY"):
         expect(api, f"Bếp chuyển sang {st}", "PATCH", f"/api/orders/{oid}/status", 200,
                token=kitchen, body={"status": st})
-    ready = expect(api, "Trạm 2 thấy đơn đã xong", "GET", "/api/orders/station/ready", 200, token=staff)
+    expect(api, "Nhân viên trạm 1 không xem được màn hình trạm 2 -> 403", "GET",
+           "/api/orders/station/ready", 403, token=staff)
+    expect(api, "Nhân viên trạm 2 không nhận đơn ở trạm 1 -> 403", "GET",
+           "/api/orders/station/holds", 403, token=delivery)
+    ready = expect(api, "Trạm 2 thấy đơn đã xong", "GET", "/api/orders/station/ready", 200, token=delivery)
     check("Đơn có trong danh sách trạm 2", any(o["id"] == oid for o in ready), ready)
     expect(api, "Bếp không giao món -> 403", "PATCH", f"/api/orders/{oid}/status", 403,
            token=kitchen, body={"status": "COMPLETED"})
+    expect(api, "Nhân viên trạm 1 không giao món -> 403", "PATCH", f"/api/orders/{oid}/status", 403,
+           token=staff, body={"status": "COMPLETED"})
     done = expect(api, "Trạm 2 giao món", "PATCH", f"/api/orders/{oid}/status", 200,
-                  token=staff, body={"status": "COMPLETED"})
+                  token=delivery, body={"status": "COMPLETED"})
     check("Trạng thái COMPLETED", done["status"] == "COMPLETED", done)
     for st in ("PREPARING", "READY"):
         expect(api, f"Bếp làm đơn thứ 2: {st}", "PATCH", f"/api/orders/{quick['id']}/status", 200,
                token=kitchen, body={"status": st})
     expect(api, "Trạm 2 giao đơn thứ 2", "PATCH", f"/api/orders/{quick['id']}/status", 200,
-           token=staff, body={"status": "COMPLETED"})
+           token=delivery, body={"status": "COMPLETED"})
     expect(api, "Thời gian chờ các cửa hàng", "GET", "/api/orders/wait-times", 200)
 
     print("\n6. Khách đánh giá (feedback-service gọi order-service)")

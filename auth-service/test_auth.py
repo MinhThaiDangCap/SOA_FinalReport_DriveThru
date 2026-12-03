@@ -152,8 +152,14 @@ def test_admin_creates_kitchen_account_bound_to_station():
     assert login.json()["user"]["role"] == "KITCHEN"
     assert login.json()["user"]["station_id"] == 2
 
+    # Nhân viên trạm 2 là tài khoản riêng, vai trò DELIVERY
+    res = client.post("/api/auth/staff", headers=headers, json={
+        "email": "tram2@drivethru.vn", "password": "Password123",
+        "full_name": "Nhân Viên Trạm 2", "station_id": 2, "role": "DELIVERY"})
+    assert res.status_code == 201 and res.json()["role"] == "DELIVERY"
+
     listed = client.get("/api/auth/staff", headers=headers).json()
-    assert any(u["email"] == "bep@drivethru.vn" for u in listed)
+    assert {"bep@drivethru.vn", "tram2@drivethru.vn"} <= {u["email"] for u in listed}
 
 
 # ---------- Lỗi đầu vào, xác thực và phân quyền ----------

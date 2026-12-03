@@ -13,11 +13,12 @@ from app.models import Category, MenuItem, Station, StationItemAvailability
 BRAND = "GoLane"
 OLD_BRAND = "Drive-Thru"
 
+# Bản demo chỉ mở 1 chi nhánh cho dễ test. Admin vẫn thêm chi nhánh mới được ở /admin.
 STATIONS = [
     (f"{BRAND} Quận 7", "19 Nguyễn Hữu Thọ, P. Tân Phong, Quận 7, TP.HCM", "06:00 - 23:00"),
-    (f"{BRAND} Thủ Đức", "720A Xa lộ Hà Nội, TP. Thủ Đức, TP.HCM", "06:00 - 22:00"),
-    (f"{BRAND} Bình Thạnh", "208 Điện Biên Phủ, Quận Bình Thạnh, TP.HCM", "24/7"),
 ]
+# Chi nhánh mẫu của bản cũ: database tạo trước đó vẫn còn, khởi động sẽ cho ngừng hoạt động
+RETIRED_SAMPLE_STATIONS = [f"{BRAND} Thủ Đức", f"{BRAND} Bình Thạnh"]
 
 CATEGORIES = ["Burger", "Gà rán", "Món ăn kèm", "Đồ uống", "Tráng miệng"]
 
@@ -51,7 +52,7 @@ ITEMS = [
 ]
 
 # (station_id, item_id) đang hết hàng — để có sẵn trạng thái "hết" khi demo
-SOLD_OUT = [(1, 4), (2, 15)]
+SOLD_OUT = [(1, 4)]
 
 
 def rename_old_brand(db: Session) -> int:
@@ -59,6 +60,22 @@ def rename_old_brand(db: Session) -> int:
     changed = 0
     for station in db.scalars(select(Station).where(Station.name.like(f"{OLD_BRAND} %"))):
         station.name = BRAND + station.name[len(OLD_BRAND):]
+        changed += 1
+    if changed:
+        db.commit()
+    return changed
+
+
+def retire_sample_stations(db: Session) -> int:
+    """Database tạo từ bản 3 chi nhánh: cho 2 chi nhánh mẫu Thủ Đức, Bình Thạnh ngừng hoạt động.
+
+    Không xóa dữ liệu (đơn, đánh giá cũ vẫn còn). Trả về số chi nhánh vừa tắt.
+    """
+    changed = 0
+    for station in db.scalars(
+        select(Station).where(Station.name.in_(RETIRED_SAMPLE_STATIONS), Station.is_active.is_(True))
+    ):
+        station.is_active = False
         changed += 1
     if changed:
         db.commit()

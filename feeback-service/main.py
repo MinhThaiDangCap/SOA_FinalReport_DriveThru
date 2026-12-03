@@ -77,14 +77,14 @@ def seed_sample_reviews():
                 Review(
                     order_id=1005,
                     customer_id=4,
-                    station_id=2,
+                    station_id=1,
                     rating=5,
-                    comment="Chi nhánh rộng rãi, bấm Tôi đã đến là 30 giây sau có nhân viên mang ra.",
+                    comment="Chi nhánh rộng rãi, đọc mã ở trạm 1 xong chỉ chờ vài phút là ra trạm 2 nhận món.",
                 ),
                 Review(
                     order_id=1006,
                     customer_id=7,
-                    station_id=2,
+                    station_id=1,
                     rating=2,
                     comment="Món gà rán hơi nguội vào khung giờ tối.",
                 ),

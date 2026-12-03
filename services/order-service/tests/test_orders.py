@@ -56,6 +56,7 @@ IK = {"X-Internal-Key": "ik"}
 CUSTOMER = auth(10, "CUSTOMER")
 STAFF1 = auth(20, "STAFF", 1)
 KITCHEN1 = auth(30, "KITCHEN", 1)
+DELIVERY1 = auth(40, "DELIVERY", 1)
 
 
 def place(client, body=None, headers=CUSTOMER):
@@ -269,9 +270,16 @@ def test_kitchen_and_station2_roles(client):
     assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
     assert set_status(client, oid, "READY", KITCHEN1).status_code == 200
 
-    ready = client.get("/api/orders/station/ready", headers=STAFF1).json()
+    # Trạm 1 và trạm 2 là 2 tài khoản khác nhau: trạm 1 không giao món, trạm 2 không nhận đơn
+    assert client.get("/api/orders/station/ready", headers=STAFF1).status_code == 403
+    assert set_status(client, oid, "COMPLETED", STAFF1).status_code == 403
+    assert client.get("/api/orders/station/holds", headers=DELIVERY1).status_code == 403
+    assert check_in(client, place(client)["id"], headers=DELIVERY1).status_code == 403
+    assert set_status(client, oid, "COMPLETED", auth(41, "DELIVERY", 2)).status_code == 403  # chi nhánh khác
+
+    ready = client.get("/api/orders/station/ready", headers=DELIVERY1).json()
     assert [o["id"] for o in ready] == [oid]
-    r = set_status(client, oid, "COMPLETED", STAFF1)
+    r = set_status(client, oid, "COMPLETED", DELIVERY1)
     assert r.status_code == 200 and r.json()["status"] == "COMPLETED"
 
 
@@ -348,7 +356,7 @@ def test_wait_times_public(client):
 
 def test_admin_stats_and_recent(client):
     oid = in_kitchen(client)
-    for s, h in (("PREPARING", KITCHEN1), ("READY", KITCHEN1), ("COMPLETED", STAFF1)):
+    for s, h in (("PREPARING", KITCHEN1), ("READY", KITCHEN1), ("COMPLETED", DELIVERY1)):
         assert set_status(client, oid, s, h).status_code == 200
     place(client)                                         # 1 đơn đang treo
 

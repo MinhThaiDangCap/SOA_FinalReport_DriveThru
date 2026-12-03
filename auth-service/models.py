@@ -13,7 +13,7 @@ class User(Base):
     full_name = Column(String(100), nullable=False)
     phone = Column(String(20), nullable=True)
 
-    # Vai trò: "CUSTOMER" | "STAFF" | "ADMIN"
+    # Vai trò: "CUSTOMER" | "STAFF" (trạm 1) | "DELIVERY" (trạm 2) | "KITCHEN" | "ADMIN"
     role = Column(String(20), default="CUSTOMER", nullable=False)
 
     # ID cửa hàng dành cho nhân viên (STAFF)

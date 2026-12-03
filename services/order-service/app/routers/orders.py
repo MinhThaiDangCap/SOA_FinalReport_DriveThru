@@ -66,7 +66,7 @@ ACTIVE_STATUSES = [
 # Đơn chưa trả tiền: hủy được, không phát sinh hoàn tiền
 UNPAID_STATUSES = (S.HOLD.value, S.AWAITING_PAYMENT.value, S.PENDING_PAYMENT.value)
 # Vai trò gắn với một chi nhánh: chỉ thao tác được đơn của chi nhánh mình
-STATION_ROLES = ("STAFF", "KITCHEN")
+STATION_ROLES = ("STAFF", "DELIVERY", "KITCHEN")
 
 
 # ---------- Hàm dùng chung ----------
@@ -351,7 +351,7 @@ def kitchen_queue(
 def ready_orders(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("DELIVERY", "ADMIN")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status == S.READY.value)
@@ -484,7 +484,7 @@ def get_order(
 STATUS_ROLES = {
     S.PREPARING.value: ("KITCHEN", "ADMIN"),   # bếp bắt đầu làm
     S.READY.value: ("KITCHEN", "ADMIN"),       # bếp làm xong, đã dán phiếu lên túi
-    S.COMPLETED.value: ("STAFF", "ADMIN"),     # trạm 2 đã giao cho khách
+    S.COMPLETED.value: ("DELIVERY", "ADMIN"),  # nhân viên trạm 2 đã giao cho khách
 }
 
 
@@ -493,10 +493,10 @@ def update_status(
     order_id: int,
     payload: StatusUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "ADMIN")),
 ):
     if user["role"] not in STATUS_ROLES[payload.status]:
-        who = "bếp" if user["role"] == "STAFF" else "nhân viên trạm 2"
+        who = "nhân viên trạm 2" if payload.status == S.COMPLETED.value else "bếp"
         raise HTTPException(status_code=403, detail=f"Bước này do {who} thực hiện")
 
     order = get_order_or_404(db, order_id)
