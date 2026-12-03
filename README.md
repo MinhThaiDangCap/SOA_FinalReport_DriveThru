@@ -77,7 +77,7 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 
 **Ước lượng giờ xong đơn:**
 - Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn). Mỗi cửa hàng có số đơn bếp làm được cùng lúc (`kitchen_capacity`, sửa trong trang Cửa hàng).
-- Thời gian làm 1 đơn = thời gian của **món lâu nhất** trong đơn (các món làm song song; ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 phút).
+- Thời gian làm 1 đơn = thời gian của **món lâu nhất** trong đơn **+ 2 phút** dán phiếu, đóng túi (các món làm song song; ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 + 2 = 9 phút).
 - **Thứ tự bếp làm:** đơn đang làm → đơn đã chờ quá 10 phút (ai vào trước làm trước, để đơn lâu không bị chen mãi) → còn lại **đơn làm nhanh trước**. Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình giảm.
 - **Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm":** giờ bắt đầu + số phút của đơn. Đơn đã trả tiền mà bếp chưa làm thì chưa có giờ hẹn, khách thấy "Đã thanh toán, đơn đang chờ bếp" (bếp tự chọn đơn để làm nên đoán trước giờ xong dễ sai).
 - Khách thấy "Dự kiến xong lúc …" ở trang đơn từ lúc bếp bắt đầu làm; màn hình bếp tô đỏ đơn trễ hẹn.
@@ -199,7 +199,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 **Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
 2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)).
-3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 3 phút trở xuống), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
+3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 5 phút trở xuống, đã gồm 2 phút đóng gói), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
 4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**.
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.

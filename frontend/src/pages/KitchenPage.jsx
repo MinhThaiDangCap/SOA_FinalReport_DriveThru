@@ -11,7 +11,7 @@ import { formatDuration, formatTime, minutesUntil } from '../format.js'
 
 const POLL_MS = 5000
 const AGING_MINUTES = 10 // khớp order-service: chờ quá 10 phút thì được đẩy lên đầu
-const FAST_MINUTES = 3 // đơn làm trong 3 phút trở xuống: gợi ý làm chen khi bếp rảnh tay
+const FAST_MINUTES = 5 // đơn làm trong 5 phút trở xuống (đã gồm 2 phút đóng gói): gợi ý làm chen khi bếp rảnh tay
 const HINT_LIMIT = 3
 
 function minutesSince(iso) {

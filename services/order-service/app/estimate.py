@@ -2,8 +2,8 @@
 
 Cách tính (cố ý giữ đơn giản, không tự học từ dữ liệu cũ):
 - Mỗi món có số phút làm cố định (prep_minutes, admin đặt bên menu-service).
-- Thời gian làm 1 đơn = thời gian của món lâu nhất trong đơn
-  (các món trong đơn được làm song song, ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 phút).
+- Thời gian làm 1 đơn = thời gian của món lâu nhất trong đơn + PACKING_MINUTES (2 phút)
+  để dán phiếu, đóng túi (các món làm song song, ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 + 2 = 9 phút).
 - Bếp mỗi chi nhánh làm được kitchen_capacity đơn cùng lúc.
 
 Thứ tự bếp làm (chỉ các đơn ĐÃ TRẢ TIỀN ở trạm 1, tức khách đang chờ ở bãi):
@@ -32,7 +32,8 @@ from app.models import Order, OrderStatus
 
 DEFAULT_PREP_MINUTES = 3      # món không rõ số phút
 DEFAULT_KITCHEN_CAPACITY = 2  # chi nhánh không rõ số đơn làm cùng lúc
-TYPICAL_ORDER_MINUTES = 5     # đơn "điển hình", dùng cho thời gian chờ ở trang chủ
+PACKING_MINUTES = 2           # mỗi đơn: dán phiếu mã đơn, đóng túi, đặt ra cửa sổ trạm 2
+TYPICAL_ORDER_MINUTES = 5 + PACKING_MINUTES  # đơn "điển hình" (burger 5 phút), dùng cho thời gian chờ ở trang chủ
 AGING_MINUTES = 10            # chờ quá lâu thì được đẩy lên đầu hàng bếp
 
 # Các đơn bếp còn phải làm (READY trở đi thì bếp đã xong)
@@ -49,11 +50,13 @@ def _aware(dt: datetime) -> datetime:
 
 
 def order_prep_minutes(items: list[tuple[int, int]]) -> int:
-    """items: [(prep_minutes của món, số lượng)]. Số phút làm cả đơn = món lâu nhất.
+    """items: [(prep_minutes của món, số lượng)]. Số phút làm cả đơn = món lâu nhất + 2 phút đóng gói.
 
     Các món được làm song song nên số lượng không cộng thêm thời gian.
     """
-    return max((prep for prep, _ in items), default=0)
+    if not items:
+        return 0
+    return max(prep for prep, _ in items) + PACKING_MINUTES
 
 
 def _prep(order: Order) -> int:
