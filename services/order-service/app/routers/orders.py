@@ -220,9 +220,9 @@ def my_orders(
 # ---------- Trạm 1: đơn đang treo / đang chờ thanh toán ----------
 @router.get("/station/holds", response_model=list[OrderOut])
 def station_holds(
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
 ):
     """Đơn khách đã đặt nhưng chưa trả tiền ở trạm 1, khách hẹn tới sớm nhất lên đầu.
 
@@ -242,9 +242,9 @@ def station_holds(
 @router.get("/station/lookup", response_model=list[OrderOut])
 def lookup_orders(
     q: str = Query(min_length=2, max_length=20, description="Mã 4 số hoặc biển số"),
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     plate = normalize_plate(q)
@@ -266,7 +266,7 @@ def check_in(
     order_id: int,
     payload: CheckIn,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
 ):
     """Khách đã tới trạm 1, đọc mã, biển số khớp. Đơn chuyển sang chờ thanh toán.
 
@@ -304,7 +304,7 @@ def update_plate(
     order_id: int,
     payload: PlateUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER")),
 ):
     """Khách gõ sai biển số hoặc đổi xe: khách tự sửa khi đơn còn treo; tại trạm 1 nhân viên
     sửa sau khi xác minh bằng tên / số điện thoại. Mọi lần sửa đều ghi lịch sử."""
@@ -333,7 +333,7 @@ def update_plate(
 def kitchen_queue(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng (bắt buộc)"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
 ):
     """Các đơn đã trả tiền, theo thứ tự bếp nên làm: đơn đang làm, đơn chờ quá lâu,
     rồi đơn làm nhanh trước. Giờ dự kiến được tính lại mỗi lần bếp tải hàng đợi."""
@@ -349,9 +349,9 @@ def kitchen_queue(
 # ---------- Trạm 2: đơn đã xong, mời khách ra nhận ----------
 @router.get("/station/ready", response_model=list[OrderOut])
 def ready_orders(
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("DELIVERY", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status == S.READY.value)
@@ -363,9 +363,9 @@ def ready_orders(
 # ---------- Admin / nhân viên: tất cả đơn đang xử lý ----------
 @router.get("/queue", response_model=list[OrderOut])
 def station_queue(
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status.in_(ACTIVE_STATUSES))
@@ -404,10 +404,10 @@ def wait_times(db: Session = Depends(get_db)):
 # ---------- Nhân viên / bếp / admin: đơn đã xong gần đây ----------
 @router.get("/recent", response_model=list[OrderOut])
 def recent_orders(
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     done = (S.COMPLETED.value, S.CANCELLED.value)
@@ -472,8 +472,11 @@ def get_order(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ):
+    # Admin quản lý cả chuỗi chỉ xem số liệu tổng (thống kê, báo cáo), không xem từng đơn
+    if user["role"] == "ADMIN":
+        raise HTTPException(status_code=403, detail="Admin chỉ xem số liệu tổng, không xem chi tiết từng đơn")
     order = get_order_or_404(db, order_id)
-    # Khách chỉ xem được đơn của mình; nhân viên / bếp chỉ xem đơn chi nhánh mình
+    # Khách chỉ xem được đơn của mình; nhân viên / bếp / quản lý chỉ xem đơn chi nhánh mình
     if user["role"] == "CUSTOMER" and order.customer_id != user["id"]:
         raise HTTPException(status_code=403, detail="Không đủ quyền")
     ensure_station(user, order)
@@ -483,10 +486,11 @@ def get_order(
 # ---------- Bếp / Trạm 2: cập nhật trạng thái ----------
 # Ai được chuyển đơn sang trạng thái nào
 STATUS_ROLES = {
-    S.PREPARING.value: ("KITCHEN", "MANAGER", "ADMIN"),   # bếp bắt đầu làm
-    S.READY.value: ("KITCHEN", "MANAGER", "ADMIN"),       # bếp làm xong, đã dán phiếu lên túi
-    S.COMPLETED.value: ("DELIVERY", "MANAGER", "ADMIN"),  # nhân viên trạm 2 đã giao cho khách
-    # MANAGER (mod) = quản lý một cửa hàng: làm thay được khi thiếu người, chỉ ở cửa hàng mình
+    S.PREPARING.value: ("KITCHEN", "MANAGER"),   # bếp bắt đầu làm
+    S.READY.value: ("KITCHEN", "MANAGER"),       # bếp làm xong, đã dán phiếu lên túi
+    S.COMPLETED.value: ("DELIVERY", "MANAGER"),  # nhân viên trạm 2 đã giao cho khách
+    # MANAGER (mod) = quản lý một cửa hàng: làm thay được khi thiếu người, chỉ ở cửa hàng mình.
+    # ADMIN quản lý cả chuỗi, chỉ xem số liệu tổng, không xem / thao tác từng đơn.
 }
 
 
@@ -495,7 +499,7 @@ def update_status(
     order_id: int,
     payload: StatusUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "MANAGER")),
 ):
     if user["role"] not in STATUS_ROLES[payload.status]:
         who = "nhân viên trạm 2" if payload.status == S.COMPLETED.value else "bếp"
@@ -521,7 +525,7 @@ def update_status(
 def cancel_order(
     order_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER")),
 ):
     """Chỉ hủy được đơn CHƯA trả tiền (đang treo hoặc đang chờ thanh toán ở trạm 1).
 

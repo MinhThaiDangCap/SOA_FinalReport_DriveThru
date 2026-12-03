@@ -257,6 +257,17 @@ def main():
     expect(api, "Bếp không xem được báo cáo nhận trễ -> 403", "GET", "/api/orders/reports/late-starts",
            403, token=kitchen)
 
+    print("\n11. Admin chỉ xem số liệu tổng, không xem quá trình từng đơn")
+    alate = expect(api, "Admin xem báo cáo nhận trễ", "GET", "/api/orders/reports/late-starts", 200,
+                   token=admin)
+    check("Admin chỉ có tổng theo cửa hàng, không có dòng từng đơn",
+          alate["rows"] == [] and isinstance(alate["stations"], list), alate)
+    expect(api, "Admin không xem chi tiết đơn -> 403", "GET", f"/api/orders/{oid}", 403, token=admin)
+    expect(api, "Admin không xem hàng đợi bếp -> 403", "GET", "/api/orders/kitchen", 403, token=admin)
+    expect(api, "Admin không xem đơn gần đây -> 403", "GET", "/api/orders/recent", 403, token=admin)
+    expect(api, "Admin không thu tiền mặt -> 403", "POST", "/api/payments/cash/confirm", 403,
+           token=admin, body={"order_id": oid})
+
     print(f"\nĐẠT: {passed} bước kiểm tra đều đúng.")
 
 

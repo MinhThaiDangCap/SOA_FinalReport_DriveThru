@@ -30,7 +30,8 @@ function stamp(iso, withDay) {
 
 /**
  * Đơn bị bếp nhận làm trễ: từ lúc đơn vào bếp (đã trả tiền) tới lúc bếp bấm "Bắt đầu làm"
- * mất từ ngưỡng phút trở lên. Mod xem cửa hàng mình, admin xem mọi cửa hàng.
+ * mất từ ngưỡng phút trở lên. Mod xem từng đơn trễ ở cửa hàng mình (bấm xem hành trình);
+ * admin quản lý cả chuỗi chỉ thấy số liệu tổng theo từng cửa hàng, không thấy từng đơn.
  */
 export default function LateOrdersTab({ stations, ownStation = null }) {
   const isManager = !!ownStation
@@ -155,7 +156,9 @@ export default function LateOrdersTab({ stations, ownStation = null }) {
       <p className="panel-hint">
         Đơn <strong>nhận làm trễ</strong>: từ lúc khách trả tiền ở trạm 1 (đơn vào bếp) tới lúc bếp bấm
         "Bắt đầu làm" mất từ ngưỡng trên trở lên. Đơn bếp vẫn chưa nhận mà đã chờ quá ngưỡng cũng được tính.
-        Bấm một dòng để xem hành trình đầy đủ của đơn.
+        {isManager
+          ? ' Bấm một dòng để xem hành trình đầy đủ của đơn.'
+          : ' Admin chỉ xem số liệu tổng theo từng cửa hàng; chi tiết từng đơn do quản lý cửa hàng theo dõi.'}
       </p>
       {error && <div className="form-error" role="alert">{error}</div>}
 
@@ -172,7 +175,9 @@ export default function LateOrdersTab({ stations, ownStation = null }) {
             ))}
           </div>
 
-          {report.rows.length === 0 ? (
+          {!isManager ? (
+            <StationTotals rows={report.stations} stationName={stationName} />
+          ) : report.rows.length === 0 ? (
             <p className="board-empty">Không có đơn nào bị nhận làm trễ trong khoảng thời gian này.</p>
           ) : (
             <div className="table-scroll">
@@ -180,7 +185,6 @@ export default function LateOrdersTab({ stations, ownStation = null }) {
                 <thead>
                   <tr>
                     <th>Đơn</th>
-                    {!isManager && <th>Cửa hàng</th>}
                     <th>Món</th>
                     <th>Vào bếp</th>
                     <th>Bếp nhận làm</th>
@@ -203,7 +207,6 @@ export default function LateOrdersTab({ stations, ownStation = null }) {
                             .join(' · ')}
                         </span>
                       </td>
-                      {!isManager && <td>{stationName[r.station_id] || `#${r.station_id}`}</td>}
                       <td>
                         {r.items.join(', ')}
                         <div className="muted">làm khoảng {r.prep_minutes} phút</div>
@@ -238,6 +241,42 @@ export default function LateOrdersTab({ stations, ownStation = null }) {
           onClose={closeTimeline}
         />
       )}
+    </div>
+  )
+}
+
+/** Admin: tổng theo cửa hàng, cửa hàng nhiều đơn trễ nhất lên đầu. */
+function StationTotals({ rows, stationName }) {
+  if (!rows.length) return <p className="board-empty">Chưa có đơn nào vào bếp trong khoảng thời gian này.</p>
+  const sorted = [...rows].sort((a, b) => b.late_rate - a.late_rate || b.late_orders - a.late_orders)
+  return (
+    <div className="table-scroll">
+      <table className="table late-table">
+        <thead>
+          <tr>
+            <th>Cửa hàng</th>
+            <th>Đơn vào bếp</th>
+            <th>Nhận làm trễ</th>
+            <th>Tỉ lệ trễ</th>
+            <th>Chờ bếp trung bình</th>
+            <th>Chờ lâu nhất</th>
+            <th>Đang chờ quá ngưỡng</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((s) => (
+            <tr key={s.station_id}>
+              <td><strong>{stationName[s.station_id] || `#${s.station_id}`}</strong></td>
+              <td>{s.kitchen_orders}</td>
+              <td>{s.late_orders > 0 ? <strong className="late-wait">{s.late_orders}</strong> : 0}</td>
+              <td>{Math.round(s.late_rate * 100)}%</td>
+              <td>{formatDuration(Math.round(s.avg_wait_minutes))}</td>
+              <td>{formatDuration(s.max_wait_minutes)}</td>
+              <td>{s.waiting_late_now > 0 ? <span className="late-pill">{s.waiting_late_now}</span> : 0}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

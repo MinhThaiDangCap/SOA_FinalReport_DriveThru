@@ -232,7 +232,7 @@ def _send_to_kitchen(order_id: int, txn_ref: str) -> None:
 def confirm_cash(
     payload: CashConfirm,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
 ):
     order = fetch_order(payload.order_id)
 

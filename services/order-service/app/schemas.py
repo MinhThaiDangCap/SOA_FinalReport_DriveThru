@@ -222,6 +222,17 @@ class LateStartRow(BaseModel):
     still_waiting: bool                  # bếp vẫn chưa nhận làm
 
 
+class LateStartStation(BaseModel):
+    """Số liệu tổng của một cửa hàng (admin chỉ thấy phần này, không thấy từng đơn)."""
+    station_id: int
+    kitchen_orders: int
+    late_orders: int
+    waiting_late_now: int
+    late_rate: float
+    avg_wait_minutes: float
+    max_wait_minutes: int
+
+
 class LateStartReport(BaseModel):
     date_from: date
     date_to: date
@@ -232,4 +243,5 @@ class LateStartReport(BaseModel):
     late_rate: float                     # late_orders / kitchen_orders (0..1)
     avg_wait_minutes: float              # thời gian chờ bếp nhận trung bình (đơn đã nhận)
     max_wait_minutes: int
-    rows: list[LateStartRow]             # chỉ các đơn trễ, chờ lâu nhất trước
+    stations: list[LateStartStation] = []  # tổng theo từng cửa hàng
+    rows: list[LateStartRow]             # chỉ các đơn trễ, chờ lâu nhất trước (admin: luôn rỗng)

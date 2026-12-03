@@ -520,7 +520,28 @@ def test_late_start_report_for_manager(client):
                       headers=mod1).json()["late_orders"] == 2
     admin_all = client.get("/api/orders/reports/late-starts", headers=auth(1, "ADMIN")).json()
     assert admin_all["late_orders"] == 3
+    # Admin chỉ thấy số liệu tổng: tổng theo cửa hàng, không có dòng từng đơn
+    assert admin_all["rows"] == []
+    per = {st["station_id"]: st for st in admin_all["stations"]}
+    assert per[1]["late_orders"] == 2 and per[1]["waiting_late_now"] == 1 and per[1]["kitchen_orders"] == 3
+    assert per[2]["late_orders"] == 1
     for who in (STAFF1, KITCHEN1, CUSTOMER):
         assert client.get("/api/orders/reports/late-starts", headers=who).status_code == 403
     assert client.get("/api/orders/reports/late-starts", params={"date_from": "2026-01-02",
                       "date_to": "2026-01-01"}, headers=mod1).status_code == 400
+
+
+def test_admin_sees_totals_only_not_order_process(client):
+    """Admin quản lý cả chuỗi: không xem / thao tác từng đơn (trạm 1, bếp, trạm 2), chỉ xem số liệu tổng."""
+    oid = place(client)["id"]
+    admin = auth(1, "ADMIN")
+    assert client.get(f"/api/orders/{oid}", headers=admin).status_code == 403
+    for path in ("/api/orders/kitchen", "/api/orders/station/ready", "/api/orders/queue",
+                 "/api/orders/recent", "/api/orders/station/holds", "/api/orders/station/lookup?q=A"):
+        assert client.get(path, headers=admin).status_code == 403, path
+    assert client.post(f"/api/orders/{oid}/check-in", json={"payment_method": "CASH"},
+                       headers=admin).status_code == 403
+    assert client.post(f"/api/orders/{oid}/cancel", headers=admin).status_code == 403
+    assert client.patch(f"/api/orders/{oid}/status", json={"status": "PREPARING"},
+                        headers=admin).status_code == 403
+    assert client.get("/api/orders/stats", headers=admin).status_code == 200

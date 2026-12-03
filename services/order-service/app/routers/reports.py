@@ -1,5 +1,8 @@
 """Báo cáo cho quản lý cửa hàng (mod) / admin: đơn bị bếp nhận làm trễ.
 
+Mod thấy từng đơn trễ của cửa hàng mình. Admin quản lý cả chuỗi chỉ thấy số liệu tổng
+(toàn chuỗi và theo từng cửa hàng), không thấy chi tiết từng đơn.
+
 "Nhận làm trễ" = từ lúc đơn vào bếp (đã trả tiền ở trạm 1) tới lúc bếp bấm "Bắt đầu làm"
 mất từ threshold_minutes phút trở lên (mặc định AGING_MINUTES = 10, cùng mốc bếp thấy đơn tô đỏ).
 Đơn vẫn chưa được nhận mà đã chờ quá ngưỡng cũng tính là trễ.
@@ -18,7 +21,7 @@ from app.database import get_db
 from app.estimate import AGING_MINUTES, now_utc
 from app.models import Order, OrderStatus
 from app.pickup import VN_TZ, vn_today
-from app.schemas import LateStartReport, LateStartRow
+from app.schemas import LateStartReport, LateStartRow, LateStartStation
 from app.security import require_roles
 
 router = APIRouter(prefix="/api/orders/reports", tags=["reports"])
@@ -42,12 +45,12 @@ def _first(order: Order, status: str):
 def late_starts(
     date_from: date | None = Query(default=None, description="Từ ngày (giờ VN), mặc định hôm nay"),
     date_to: date | None = Query(default=None, description="Đến hết ngày (giờ VN), mặc định = date_from"),
-    station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
+    station_id: int | None = Query(default=None, description="Chỉ admin dùng: lọc một cửa hàng"),
     threshold: int = Query(default=AGING_MINUTES, ge=1, le=120, description="Chờ từ bấy nhiêu phút là trễ"),
     db: Session = Depends(get_db),
     user: dict = Depends(require_roles("MANAGER", "ADMIN")),
 ):
-    """Mod chỉ xem cửa hàng của mình; admin xem mọi cửa hàng hoặc lọc theo station_id."""
+    """Mod xem từng đơn trễ ở cửa hàng mình; admin chỉ xem số liệu tổng mọi cửa hàng."""
     if user["role"] == "MANAGER":
         if user["station_id"] is None:
             raise HTTPException(status_code=403, detail="Tài khoản chưa được gán cửa hàng")
@@ -74,7 +77,7 @@ def late_starts(
     now = now_utc()
     rows: list[LateStartRow] = []
     started_waits: list[float] = []
-    waiting_late_now = 0
+    waits_by_order: dict[Order, float] = {}
     for o in orders:
         confirmed = _utc(o.confirmed_at)
         started = _first(o, S.PREPARING.value)
@@ -84,10 +87,9 @@ def late_starts(
         wait = ((started_at or now) - confirmed).total_seconds() / 60
         if started_at is not None:
             started_waits.append(wait)
+            waits_by_order[o] = wait
         if wait < threshold:
             continue
-        if started_at is None:
-            waiting_late_now += 1
         ready = _first(o, S.READY.value)
         done = _first(o, S.COMPLETED.value)
         ready_at = _utc(ready.changed_at) if ready else None
@@ -116,19 +118,32 @@ def late_starts(
         )
 
     rows.sort(key=lambda r: (-r.wait_minutes, r.order_id))
-    kitchen_orders = len(started_waits) + sum(
-        1 for o in orders if o.status == S.CONFIRMED.value
-    )
-    all_waits = started_waits + [r.wait_minutes for r in rows if r.still_waiting]
+    total = _summary(orders, rows, started_waits)
+    per_station = []
+    for sid in sorted({o.station_id for o in orders}):
+        s_orders = [o for o in orders if o.station_id == sid]
+        s_rows = [r for r in rows if r.station_id == sid]
+        s_waits = [w for o, w in waits_by_order.items() if o.station_id == sid]
+        per_station.append(LateStartStation(station_id=sid, **_summary(s_orders, s_rows, s_waits)))
     return LateStartReport(
         date_from=date_from,
         date_to=date_to,
         threshold_minutes=threshold,
-        kitchen_orders=kitchen_orders,
-        late_orders=len(rows),
-        waiting_late_now=waiting_late_now,
-        late_rate=round(len(rows) / kitchen_orders, 4) if kitchen_orders else 0.0,
-        avg_wait_minutes=round(sum(started_waits) / len(started_waits), 1) if started_waits else 0.0,
-        max_wait_minutes=round(max(all_waits)) if all_waits else 0,
-        rows=rows,
+        **total,
+        stations=per_station,
+        # Admin chỉ thấy số liệu tổng, không thấy từng đơn (hành trình khách, trạm 1, bếp, trạm 2)
+        rows=[] if user["role"] == "ADMIN" else rows,
     )
+
+
+def _summary(orders: list[Order], rows: list[LateStartRow], started_waits: list[float]) -> dict:
+    kitchen_orders = len(started_waits) + sum(1 for o in orders if o.status == S.CONFIRMED.value)
+    all_waits = started_waits + [r.wait_minutes for r in rows if r.still_waiting]
+    return {
+        "kitchen_orders": kitchen_orders,
+        "late_orders": len(rows),
+        "waiting_late_now": sum(1 for r in rows if r.still_waiting),
+        "late_rate": round(len(rows) / kitchen_orders, 4) if kitchen_orders else 0.0,
+        "avg_wait_minutes": round(sum(started_waits) / len(started_waits), 1) if started_waits else 0.0,
+        "max_wait_minutes": round(max(all_waits)) if all_waits else 0,
+    }
