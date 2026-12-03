@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 from app.models import Coupon
 
 
-def apply_coupon(db: Session, code: str | None, subtotal: int) -> tuple[int, str | None]:
-    """Trả về (số tiền giảm, mã đã áp dụng). Mã sai/hết hạn thì báo lỗi 400."""
+def apply_coupon(
+    db: Session, code: str | None, subtotal: int, station_id: int | None = None
+) -> tuple[int, str | None]:
+    """Trả về (số tiền giảm, mã đã áp dụng). Mã sai / hết hạn / bị cửa hàng tắt thì báo lỗi 400."""
     if not code:
         return 0, None
 
@@ -21,6 +23,11 @@ def apply_coupon(db: Session, code: str | None, subtotal: int) -> tuple[int, str
     ):
         raise HTTPException(
             status_code=400, detail="Mã giảm giá không hợp lệ hoặc đã hết hạn"
+        )
+
+    if station_id is not None and station_id in coupon.disabled_station_ids:
+        raise HTTPException(
+            status_code=400, detail="Mã giảm giá không áp dụng tại cửa hàng này"
         )
 
     if coupon.discount_type == "PERCENT":

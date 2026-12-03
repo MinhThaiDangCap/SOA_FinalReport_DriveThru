@@ -111,6 +111,33 @@ class AvailabilityOut(BaseModel):
     available: bool
 
 
+# ---------- Bếp báo hết món, quản lý duyệt ----------
+class SoldOutReportIn(BaseModel):
+    item_id: int = Field(ge=1)
+    note: str | None = Field(default=None, max_length=200)
+
+    _clean_note = field_validator("note")(_strip_or_none)
+
+
+class SoldOutResolveIn(BaseModel):
+    approve: bool  # True: tắt món; False: quản lý kiểm tra thấy vẫn còn
+
+
+class SoldOutReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    station_id: int
+    item_id: int
+    item_name: str
+    note: str | None
+    status: str
+    reported_by: int | None
+    reported_at: datetime
+    resolved_by: int | None
+    resolved_at: datetime | None
+
+
 # ---------- Nội bộ (order-service gọi) ----------
 class InternalItemOut(BaseModel):
     id: int

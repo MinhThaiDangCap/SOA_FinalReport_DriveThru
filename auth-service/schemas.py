@@ -21,8 +21,10 @@ class CreateStaffRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=100)
     phone: Optional[str] = Field(None, pattern=r"^0\d{9}$")
     station_id: int = Field(..., ge=1, description="ID cửa hàng nhân viên phụ trách")
-    role: Literal["STAFF", "DELIVERY", "KITCHEN"] = Field(
-        "STAFF", description="STAFF: nhân viên trạm 1, DELIVERY: nhân viên trạm 2, KITCHEN: bếp"
+    role: Literal["STAFF", "DELIVERY", "KITCHEN", "MANAGER"] = Field(
+        "STAFF",
+        description="STAFF: nhân viên trạm 1, DELIVERY: nhân viên trạm 2, KITCHEN: bếp, "
+        "MANAGER: quản lý cửa hàng (mod, chỉ ADMIN tạo được)",
     )
 
 

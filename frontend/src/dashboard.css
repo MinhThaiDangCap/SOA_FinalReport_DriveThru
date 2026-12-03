@@ -622,3 +622,84 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Hộp báo hết món của bếp (quản lý cửa hàng duyệt) */
+.soldout-inbox {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  border: 1px solid #f3d27a;
+}
+.soldout-inbox h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--warn-ink);
+}
+.soldout-inbox ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.soldout-inbox li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.soldout-inbox li.inbox-late {
+  box-shadow: inset 4px 0 0 var(--brand);
+}
+.inbox-late .muted {
+  color: var(--brand-dark);
+}
+.inbox-actions {
+  display: flex;
+  gap: 6px;
+}
+.tab-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.tab.active .tab-badge { background: #fff; color: var(--brand); }
+.soldout-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #f3d27a;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.row-actions {
+  white-space: nowrap;
+}
+.row-actions .btn + .btn {
+  margin-left: 4px;
+}
+.btn-danger-text {
+  color: var(--brand-dark);
+}

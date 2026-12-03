@@ -7,6 +7,7 @@ import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 import LicensePlate, { formatPlate } from './LicensePlate.jsx'
 import NotificationBell from './NotificationBell.jsx'
+import OrderTimeline from './OrderTimeline.jsx'
 
 const POLL_MS = 5000
 
@@ -131,13 +132,14 @@ export function CashDialog({ order, busy, onConfirm, onCancel, confirmLabel }) {
   )
 }
 
-function Ticket({ order, stationName, flash, busy, onAction }) {
+function Ticket({ order, stationName, flash, busy, onAction, onTimeline }) {
   const action = nextAction(order)
   const waited = minutesSince(order.created_at)
   const arrived = hasArrived(order)
   const carWait = order.arrived_at ? minutesSince(order.arrived_at) : null
   // Giờ xong đã hứa với khách: chỉ còn ý nghĩa khi bếp chưa làm xong
-  const showEstimate = order.estimated_ready_at && ['CONFIRMED', 'PREPARING'].includes(order.status)
+  // Giờ hẹn xong chỉ có khi bếp đã bấm "Bắt đầu làm"
+  const showEstimate = order.estimated_ready_at && order.status === 'PREPARING'
   const overdue = showEstimate && minutesUntil(order.estimated_ready_at) <= 0
 
   return (
@@ -156,6 +158,9 @@ function Ticket({ order, stationName, flash, busy, onAction }) {
           {order.pickup_code ? `Mã ${order.pickup_code}` : `#${order.id}`}
         </span>
       </div>
+      <button type="button" className="link-btn ticket-timeline" onClick={() => onTimeline(order)}>
+        <Icon name="clock" size={14} /> Xem hành trình đơn
+      </button>
       {arrived && (
         <div className="ticket-flag">
           <Icon name="car" size={18} /> Xe đã tới trạm 1
@@ -219,6 +224,7 @@ export default function OrderBoard({ stationId, stationNames }) {
   const [events, setEvents] = useState([])
   const [filter, setFilter] = useState('') // admin: lọc theo cửa hàng ('' = tất cả)
   const [flashId, setFlashId] = useState(null)
+  const [timelineOf, setTimelineOf] = useState(null) // đơn đang xem hành trình
 
   const nameOf = useCallback(
     (id) => (stationNames ? stationNames[id] || `Cửa hàng #${id}` : ''),
@@ -288,6 +294,8 @@ export default function OrderBoard({ stationId, stationNames }) {
     }, POLL_MS)
     return () => clearInterval(timer)
   }, [load])
+
+  const closeTimeline = useCallback(() => setTimelineOf(null), [])
 
   async function runAction(order, action) {
     setBusyId(order.id)
@@ -418,6 +426,15 @@ export default function OrderBoard({ stationId, stationNames }) {
         />
       )}
 
+      {timelineOf && (
+        <OrderTimeline
+          // Lấy bản mới nhất của đơn sau mỗi lần tải lại (đơn có thể vừa đổi trạng thái)
+          order={[...orders, ...recent].find((o) => o.id === timelineOf.id) || timelineOf}
+          stationName={stationNames ? nameOf(timelineOf.station_id) : ''}
+          onClose={closeTimeline}
+        />
+      )}
+
       <div className="board">
         {COLUMNS.map((col) => {
           const list = shown.filter((o) => col.statuses.includes(o.status)).sort(byPriority)
@@ -438,6 +455,7 @@ export default function OrderBoard({ stationId, stationNames }) {
                       flash={flashId === o.id}
                       busy={busyId === o.id}
                       onAction={handleAction}
+                      onTimeline={setTimelineOf}
                     />
                   ))}
                 </ul>
@@ -449,7 +467,7 @@ export default function OrderBoard({ stationId, stationNames }) {
 
       {shownRecent.length > 0 && (
         <details className="recent">
-          <summary>Đơn đã xong gần đây ({shownRecent.length})</summary>
+          <summary>Đơn đã giao / đã hủy gần đây ({shownRecent.length})</summary>
           <table className="table">
             <thead>
               <tr>
@@ -459,6 +477,7 @@ export default function OrderBoard({ stationId, stationNames }) {
                 <th>Trạng thái</th>
                 <th>Tổng</th>
                 <th>Đặt lúc</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -478,6 +497,11 @@ export default function OrderBoard({ stationId, stationNames }) {
                   </td>
                   <td>{formatPrice(o.total_amount)}</td>
                   <td>{formatDateTime(o.created_at)}</td>
+                  <td>
+                    <button type="button" className="btn btn-ghost btn-small" onClick={() => setTimelineOf(o)}>
+                      Hành trình
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

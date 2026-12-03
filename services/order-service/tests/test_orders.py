@@ -144,7 +144,8 @@ def test_check_in_cash_then_paid_goes_to_kitchen(client):
     done = paid(client, oid, "CASH")
     assert done.status_code == 200 and done.json()["status"] == "CONFIRMED"
     order = client.get(f"/api/orders/{oid}", headers=CUSTOMER).json()
-    assert order["confirmed_at"] is not None and order["estimated_ready_at"] is not None
+    assert order["confirmed_at"] is not None
+    assert order["estimated_ready_at"] is None     # chưa có giờ hẹn tới khi bếp bắt đầu làm
     assert order["history"][-1]["note"] == "Đã thanh toán tiền mặt, đơn vào bếp"
 
 
@@ -306,10 +307,8 @@ def test_kitchen_queue_short_orders_first(client):
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [short, mid, long_]
 
-    # Giờ dự kiến theo đúng thứ tự: bếp làm 2 đơn cùng lúc
-    eta = {o["id"]: minutes_from_now(o["estimated_ready_at"]) for o in queue}
-    assert 1.9 < eta[short] <= 2 and 4.9 < eta[mid] <= 5
-    assert 8.9 < eta[long_] <= 9                              # chờ chỗ trống sau đơn 2' rồi làm 7'
+    # Bếp chưa bấm "Bắt đầu làm" thì chưa đơn nào có giờ hẹn xong
+    assert all(o["estimated_ready_at"] is None for o in queue)
 
 
 def test_long_waiting_order_is_pushed_to_front(client):
@@ -330,10 +329,13 @@ def test_preparing_order_keeps_slot_and_resets_estimate(client):
     first = in_kitchen(client)
     second = in_kitchen(client)
     r = set_status(client, second, "PREPARING", KITCHEN1)
-    # bếp bắt đầu làm đơn này: xong sau đúng 5 phút
+    # bếp bắt đầu làm đơn này: lúc này mới có giờ hẹn, xong sau đúng 5 phút
     assert 4.9 < minutes_from_now(r.json()["estimated_ready_at"]) <= 5
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [second, first]        # đơn đang làm đứng đầu
+    assert queue[1]["estimated_ready_at"] is None             # đơn chưa làm vẫn chưa có giờ hẹn
+    customer_view = client.get(f"/api/orders/{second}", headers=CUSTOMER).json()
+    assert customer_view["estimated_ready_at"] == r.json()["estimated_ready_at"]
 
 
 def test_order_prep_minutes_formula():
@@ -409,3 +411,69 @@ def test_available_coupons_for_customer(client):
     r = client.get("/api/orders/coupons/available", params={"subtotal": 15000},
                    headers=auth(10, "CUSTOMER"))
     assert r.json()[0] == {**r.json()[0], "code": "BOT20K", "discount_amount": 15000}
+
+
+# ---------- Mod (MANAGER): quản lý một cửa hàng ----------
+def test_manager_runs_own_station_and_sees_only_its_stats(client):
+    mod1, mod2 = auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
+    oid = place(client)["id"]                                    # đơn ở chi nhánh 1
+    # Làm thay trạm 1 khi thiếu người, chỉ ở cửa hàng mình
+    assert check_in(client, oid, headers=mod2).status_code == 403
+    assert check_in(client, oid, headers=mod1).status_code == 200
+    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 200
+
+    other = place(client, body={**BODY, "station_id": 2})        # đơn ở chi nhánh 2
+    stats_mod = client.get("/api/orders/stats", headers=mod1).json()
+    assert [s["station_id"] for s in stats_mod] == [1]
+    stats_admin = client.get("/api/orders/stats", headers=auth(1, "ADMIN")).json()
+    assert {s["station_id"] for s in stats_admin} == {1, 2}
+    assert client.get(f"/api/orders/{other['id']}", headers=mod1).status_code == 403
+
+    # Mã giảm giá là việc của cả chuỗi: mod không tạo được
+    body = {"code": "MOD10", "discount_type": "PERCENT", "discount_value": 10}
+    assert client.post("/api/orders/coupons", json=body, headers=mod1).status_code == 403
+
+
+# ---------- Mã giảm giá: admin tạo / xóa, mod bật tắt ở cửa hàng mình ----------
+def test_manager_toggles_coupon_only_at_own_station(client):
+    from datetime import date, timedelta
+
+    admin, mod1, mod2 = auth(1, "ADMIN"), auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
+    today = date.today()
+    coupon = client.post("/api/orders/coupons", headers=admin, json={
+        "code": "GIAM10", "discount_type": "PERCENT", "discount_value": 10,
+        "valid_from": str(today), "valid_to": str(today + timedelta(days=3))}).json()
+    assert coupon["disabled_station_ids"] == []
+    url = f"/api/orders/coupons/{coupon['id']}/stations/1"
+
+    # Mod xem được danh sách mã nhưng không sửa hay xóa mã
+    assert [c["code"] for c in client.get("/api/orders/coupons", headers=mod1).json()] == ["GIAM10"]
+    assert client.patch(f"/api/orders/coupons/{coupon['id']}", json={"is_active": False},
+                        headers=mod1).status_code == 403
+    assert client.delete(f"/api/orders/coupons/{coupon['id']}", headers=mod1).status_code == 403
+    # Nhân viên, bếp, mod chi nhánh khác không tắt được mã ở chi nhánh 1
+    for who in (STAFF1, KITCHEN1, mod2, CUSTOMER):
+        assert client.put(url, json={"enabled": False}, headers=who).status_code == 403
+
+    r = client.put(url, json={"enabled": False}, headers=mod1)
+    assert r.status_code == 200 and r.json()["disabled_station_ids"] == [1]
+    assert client.put(url, json={"enabled": False}, headers=mod1).json()["disabled_station_ids"] == [1]
+
+    # Chi nhánh 1 không dùng được mã, chi nhánh 2 vẫn dùng được
+    params = {"subtotal": 100000}
+    assert client.get("/api/orders/coupons/available", params={**params, "station_id": 1},
+                      headers=CUSTOMER).json() == []
+    assert [c["code"] for c in client.get("/api/orders/coupons/available",
+            params={**params, "station_id": 2}, headers=CUSTOMER).json()] == ["GIAM10"]
+    assert client.get("/api/orders/coupons/check", params={**params, "code": "giam10", "station_id": 1},
+                      headers=CUSTOMER).status_code == 400
+    r = client.post("/api/orders", json={**BODY, "coupon_code": "GIAM10"}, headers=CUSTOMER)
+    assert r.status_code == 400 and "cửa hàng" in r.json()["detail"]
+    r = client.post("/api/orders", json={**BODY, "station_id": 2, "coupon_code": "GIAM10"}, headers=CUSTOMER)
+    assert r.status_code == 201 and r.json()["discount_amount"] > 0
+
+    # Bật lại; admin xóa mã thì dòng tắt theo cửa hàng cũng bị xóa
+    assert client.put(url, json={"enabled": True}, headers=mod1).json()["disabled_station_ids"] == []
+    client.put(f"/api/orders/coupons/{coupon['id']}/stations/2", json={"enabled": False}, headers=admin)
+    assert client.delete(f"/api/orders/coupons/{coupon['id']}", headers=admin).status_code == 204
+    assert client.get("/api/orders/coupons", headers=admin).json() == []

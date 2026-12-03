@@ -66,7 +66,7 @@ ACTIVE_STATUSES = [
 # Đơn chưa trả tiền: hủy được, không phát sinh hoàn tiền
 UNPAID_STATUSES = (S.HOLD.value, S.AWAITING_PAYMENT.value, S.PENDING_PAYMENT.value)
 # Vai trò gắn với một chi nhánh: chỉ thao tác được đơn của chi nhánh mình
-STATION_ROLES = ("STAFF", "DELIVERY", "KITCHEN")
+STATION_ROLES = ("STAFF", "DELIVERY", "KITCHEN", "MANAGER")
 
 
 # ---------- Hàm dùng chung ----------
@@ -146,7 +146,7 @@ def create_order(
         lines.append((item_id, m, qty))
 
     # 3. Mã giảm giá
-    discount, coupon_code = apply_coupon(db, payload.coupon_code, subtotal)
+    discount, coupon_code = apply_coupon(db, payload.coupon_code, subtotal, payload.station_id)
 
     # 4. Giờ hẹn tới trạm 1 và hạn giữ đơn
     now = datetime.now(timezone.utc)
@@ -222,7 +222,7 @@ def my_orders(
 def station_holds(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
 ):
     """Đơn khách đã đặt nhưng chưa trả tiền ở trạm 1, khách hẹn tới sớm nhất lên đầu.
 
@@ -244,7 +244,7 @@ def lookup_orders(
     q: str = Query(min_length=2, max_length=20, description="Mã 4 số hoặc biển số"),
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
 ):
     station_id = station_of(user, station_id)
     plate = normalize_plate(q)
@@ -266,7 +266,7 @@ def check_in(
     order_id: int,
     payload: CheckIn,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "MANAGER", "ADMIN")),
 ):
     """Khách đã tới trạm 1, đọc mã, biển số khớp. Đơn chuyển sang chờ thanh toán.
 
@@ -304,7 +304,7 @@ def update_plate(
     order_id: int,
     payload: PlateUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER", "ADMIN")),
 ):
     """Khách gõ sai biển số hoặc đổi xe: khách tự sửa khi đơn còn treo; tại trạm 1 nhân viên
     sửa sau khi xác minh bằng tên / số điện thoại. Mọi lần sửa đều ghi lịch sử."""
@@ -333,7 +333,7 @@ def update_plate(
 def kitchen_queue(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng (bắt buộc)"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "MANAGER", "ADMIN")),
 ):
     """Các đơn đã trả tiền, theo thứ tự bếp nên làm: đơn đang làm, đơn chờ quá lâu,
     rồi đơn làm nhanh trước. Giờ dự kiến được tính lại mỗi lần bếp tải hàng đợi."""
@@ -351,7 +351,7 @@ def kitchen_queue(
 def ready_orders(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("DELIVERY", "ADMIN")),
+    user: dict = Depends(require_roles("DELIVERY", "MANAGER", "ADMIN")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status == S.READY.value)
@@ -365,7 +365,7 @@ def ready_orders(
 def station_queue(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER", "ADMIN")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status.in_(ACTIVE_STATUSES))
@@ -407,7 +407,7 @@ def recent_orders(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "ADMIN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER", "ADMIN")),
 ):
     station_id = station_of(user, station_id)
     done = (S.COMPLETED.value, S.CANCELLED.value)
@@ -417,12 +417,14 @@ def recent_orders(
     return db.scalars(stmt.order_by(Order.updated_at.desc(), Order.id.desc()).limit(limit)).all()
 
 
-# ---------- Admin: thống kê theo cửa hàng ----------
+# ---------- Admin / mod: thống kê theo cửa hàng ----------
 @router.get("/stats", response_model=list[StationOrderStats])
 def order_stats(
     db: Session = Depends(get_db),
-    _: dict = Depends(require_roles("ADMIN")),
+    user: dict = Depends(require_roles("MANAGER", "ADMIN")),
 ):
+    """Admin xem mọi cửa hàng; mod (MANAGER) chỉ thấy cửa hàng của mình."""
+    own_station = station_of(user, None)
     # "Hôm nay" tính theo giờ Việt Nam
     vn = timezone(timedelta(hours=7))
     today_start = datetime.now(vn).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -434,20 +436,19 @@ def order_stats(
     def count_if(cond):
         return func.sum(case((cond, 1), else_=0))
 
-    rows = db.execute(
-        select(
-            Order.station_id,
-            func.count(Order.id),
-            count_if(active),
-            count_if(completed),
-            count_if(Order.status == S.CANCELLED.value),
-            func.sum(case((completed, Order.total_amount), else_=0)),
-            count_if(is_today),
-            func.sum(case((completed & is_today, Order.total_amount), else_=0)),
-        )
-        .group_by(Order.station_id)
-        .order_by(Order.station_id)
-    ).all()
+    stmt = select(
+        Order.station_id,
+        func.count(Order.id),
+        count_if(active),
+        count_if(completed),
+        count_if(Order.status == S.CANCELLED.value),
+        func.sum(case((completed, Order.total_amount), else_=0)),
+        count_if(is_today),
+        func.sum(case((completed & is_today, Order.total_amount), else_=0)),
+    )
+    if own_station is not None:
+        stmt = stmt.where(Order.station_id == own_station)
+    rows = db.execute(stmt.group_by(Order.station_id).order_by(Order.station_id)).all()
 
     return [
         StationOrderStats(
@@ -482,9 +483,10 @@ def get_order(
 # ---------- Bếp / Trạm 2: cập nhật trạng thái ----------
 # Ai được chuyển đơn sang trạng thái nào
 STATUS_ROLES = {
-    S.PREPARING.value: ("KITCHEN", "ADMIN"),   # bếp bắt đầu làm
-    S.READY.value: ("KITCHEN", "ADMIN"),       # bếp làm xong, đã dán phiếu lên túi
-    S.COMPLETED.value: ("DELIVERY", "ADMIN"),  # nhân viên trạm 2 đã giao cho khách
+    S.PREPARING.value: ("KITCHEN", "MANAGER", "ADMIN"),   # bếp bắt đầu làm
+    S.READY.value: ("KITCHEN", "MANAGER", "ADMIN"),       # bếp làm xong, đã dán phiếu lên túi
+    S.COMPLETED.value: ("DELIVERY", "MANAGER", "ADMIN"),  # nhân viên trạm 2 đã giao cho khách
+    # MANAGER (mod) = quản lý một cửa hàng: làm thay được khi thiếu người, chỉ ở cửa hàng mình
 }
 
 
@@ -493,7 +495,7 @@ def update_status(
     order_id: int,
     payload: StatusUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "MANAGER", "ADMIN")),
 ):
     if user["role"] not in STATUS_ROLES[payload.status]:
         who = "nhân viên trạm 2" if payload.status == S.COMPLETED.value else "bếp"
@@ -519,7 +521,7 @@ def update_status(
 def cancel_order(
     order_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "ADMIN")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER", "ADMIN")),
 ):
     """Chỉ hủy được đơn CHƯA trả tiền (đang treo hoặc đang chờ thanh toán ở trạm 1).
 
@@ -534,7 +536,8 @@ def cancel_order(
         note = "Khách hủy đơn"
     else:
         ensure_station(user, order)
-        note = "Nhân viên trạm 1 hủy đơn" + (" quá hạn giữ" if order.is_overdue else "")
+        who = "Quản lý cửa hàng" if user["role"] == "MANAGER" else "Nhân viên trạm 1"
+        note = f"{who} hủy đơn" + (" quá hạn giữ" if order.is_overdue else "")
 
     # Đơn đang trả ZaloPay: khách có thể vừa trả xong mà callback chưa tới. Hỏi
     # payment-service (tự tra cứu ZaloPay) TRƯỚC khi khóa đơn: nếu đã trả thì payment-service

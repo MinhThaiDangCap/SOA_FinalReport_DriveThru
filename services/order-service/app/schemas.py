@@ -179,7 +179,12 @@ class CouponOut(BaseModel):
     discount_value: int
     valid_from: date
     valid_to: date
-    is_active: bool
+    is_active: bool                      # admin bật / tắt cho cả chuỗi
+    disabled_station_ids: list[int] = []  # cửa hàng đã tắt mã này
+
+
+class CouponStationToggle(BaseModel):
+    enabled: bool
 
 
 class CouponAvailableOut(BaseModel):

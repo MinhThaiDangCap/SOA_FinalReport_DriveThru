@@ -671,6 +671,11 @@ button:disabled {
   color: #5b21b6;
 }
 
+.role-manager {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .role-kitchen {
   background: #ffedd5;
   color: #9a3412;
@@ -1583,4 +1588,9 @@ button:disabled {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.status-pending {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }

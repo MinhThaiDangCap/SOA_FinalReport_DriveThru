@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/client.js'
 import { getStations } from '../api/menu.js'
 import { getKitchenQueue, updateOrderStatus } from '../api/staff.js'
-import AvailabilityPanel from '../components/AvailabilityPanel.jsx'
+import KitchenSoldOutPanel from '../components/KitchenSoldOutPanel.jsx'
 import Icon from '../components/Icon.jsx'
 import LicensePlate from '../components/LicensePlate.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -292,7 +292,7 @@ export default function KitchenPage() {
         ))}
       </nav>
       {tab === 'queue' && <KitchenQueue />}
-      {tab === 'menu' && <AvailabilityPanel stationId={stationId} />}
+      {tab === 'menu' && <KitchenSoldOutPanel stationId={stationId} />}
     </div>
   )
 }

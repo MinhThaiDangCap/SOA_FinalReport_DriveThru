@@ -32,6 +32,7 @@ const ROLE_BADGE = {
   STAFF: "Nhân viên trạm 1",
   DELIVERY: "Nhân viên trạm 2",
   KITCHEN: "Bếp",
+  MANAGER: "Quản lý cửa hàng",
   ADMIN: "Quản trị viên",
 };
 
@@ -118,14 +119,14 @@ export default function App() {
                 Bếp
               </NavLink>
             )}
-            {user?.role === "ADMIN" && (
+            {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
               <NavLink
                 to="/admin"
                 className={({ isActive }) =>
                   `topbar-link${isActive ? " active" : ""}`
                 }
               >
-                Quản trị hệ thống
+                {user.role === "ADMIN" ? "Quản trị hệ thống" : "Quản lý cửa hàng"}
               </NavLink>
             )}
             {user ? (
@@ -227,7 +228,7 @@ export default function App() {
           <Route
             path="/admin"
             element={
-              <ProtectedRoute roles={["ADMIN"]}>
+              <ProtectedRoute roles={["ADMIN", "MANAGER"]}>
                 <AdminPage />
               </ProtectedRoute>
             }
