@@ -307,7 +307,7 @@ def test_kitchen_queue_short_orders_first(client):
     short = in_kitchen(client, {**BODY, "items": [{"menu_item_id": 3, "quantity": 10}]})         # 2'
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [short, mid, long_]
-    assert [o["prep_minutes"] for o in queue] == [2, 3, 5]
+    assert [o["prep_minutes"] for o in queue] == [4, 5, 7]   # món lâu nhất + 2 phút đóng gói
 
     # Bếp chưa bấm "Bắt đầu làm" thì chưa đơn nào có giờ hẹn xong
     assert all(o["estimated_ready_at"] is None for o in queue)
@@ -331,8 +331,8 @@ def test_preparing_order_keeps_slot_and_resets_estimate(client):
     first = in_kitchen(client)
     second = in_kitchen(client)
     r = set_status(client, second, "PREPARING", KITCHEN1)
-    # bếp bắt đầu làm đơn này: lúc này mới có giờ hẹn, xong sau đúng 5 phút
-    assert 4.9 < minutes_from_now(r.json()["estimated_ready_at"]) <= 5
+    # bếp bắt đầu làm đơn này: lúc này mới có giờ hẹn, xong sau 5 phút burger + 2 phút đóng gói
+    assert 6.9 < minutes_from_now(r.json()["estimated_ready_at"]) <= 7
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [second, first]        # đơn đang làm đứng đầu
     assert queue[1]["estimated_ready_at"] is None             # đơn chưa làm vẫn chưa có giờ hẹn
@@ -342,10 +342,11 @@ def test_preparing_order_keeps_slot_and_resets_estimate(client):
 
 def test_order_prep_minutes_formula():
     assert order_prep_minutes([]) == 0
-    assert order_prep_minutes([(5, 1)]) == 5              # 1 burger
-    assert order_prep_minutes([(5, 2)]) == 5              # nhiều phần không cộng thêm
-    assert order_prep_minutes([(7, 1), (3, 3)]) == 7      # 1 gà 7 phút + 3 kem 3 phút -> 7 phút
-    assert order_prep_minutes([(1, 10)]) == 1             # 10 cây kem vẫn là món lâu nhất 1 phút
+    # Món lâu nhất + 2 phút dán phiếu, đóng túi
+    assert order_prep_minutes([(5, 1)]) == 7              # 1 burger: 5 + 2
+    assert order_prep_minutes([(5, 2)]) == 7              # nhiều phần không cộng thêm
+    assert order_prep_minutes([(7, 1), (3, 3)]) == 9      # 1 gà 7 phút + 3 kem 3 phút -> 7 + 2
+    assert order_prep_minutes([(1, 10)]) == 3             # 10 cây kem: 1 + 2
 
 
 def test_wait_times_public(client):
@@ -354,9 +355,9 @@ def test_wait_times_public(client):
     place(client)                                         # đơn treo không tính
     r = client.get("/api/orders/wait-times")              # không cần token
     assert r.status_code == 200
-    # 3 đơn x 5 phút, bếp làm 2 đơn cùng lúc: 2 đơn đầu xong ở phút 5, đơn thứ 3 ở phút 10,
-    # nên đơn mới có chỗ sau 5 phút, + 5 phút cho một đơn điển hình
-    assert r.json() == [{"station_id": 1, "queue_count": 3, "estimated_minutes": 10}]
+    # 3 đơn x 7 phút (burger 5 + đóng gói 2), bếp làm 2 đơn cùng lúc: 2 đơn đầu xong ở phút 7,
+    # nên đơn mới có chỗ sau 7 phút, + 7 phút cho một đơn điển hình
+    assert r.json() == [{"station_id": 1, "queue_count": 3, "estimated_minutes": 14}]
 
 
 def test_admin_stats_and_recent(client):
