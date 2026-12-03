@@ -4,7 +4,7 @@ Tài liệu này được tổng hợp **nhất quán 100% với mã nguồn th�
 
 ---
 
-## 1. SƠ ĐỒ USE CASE TỔNG QUÁT (5 TÁC NHÂN + 1 HỆ THỐNG NGOÀI)
+## 1. SƠ ĐỒ USE CASE TỔNG QUÁT (6 TÁC NHÂN + 1 HỆ THỐNG NGOÀI)
 
 Mô hình vận hành **2 trạm**: khách đặt trước trên web (chưa trả tiền) và nhận **mã nhận món 4 số** → tới **trạm 1** đọc mã, nhân viên đối chiếu biển số, khách trả tiền → đơn vào **bếp**, xe chờ ở bãi → món xong, khách ra **trạm 2** đọc mã nhận món.
 
@@ -202,7 +202,7 @@ erDiagram
         varchar description
         int price "VND"
         varchar image_url
-        int prep_minutes "Phút làm 1 phần"
+        int prep_minutes "Phút làm món"
         boolean is_active
         datetime created_at
     }
@@ -398,7 +398,7 @@ erDiagram
 | `description` | `VARCHAR(500)` | `NULL` | Mô tả món |
 | `price` | `INTEGER` | `NOT NULL` | Giá bán chung (VND) |
 | `image_url` | `VARCHAR(500)` | `NULL` | Đường dẫn ảnh món |
-| `prep_minutes` | `INTEGER` | `DEFAULT 3, NOT NULL` | Số phút bếp làm xong 1 phần (1–60) |
+| `prep_minutes` | `INTEGER` | `DEFAULT 3, NOT NULL` | Số phút bếp làm món này (1–60); số lượng không cộng thêm vì các phần làm song song |
 | `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Còn kinh doanh hay ngừng bán |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm tạo |
 
@@ -553,7 +553,7 @@ Sơ đồ dưới đây thể hiện đầy đủ kiến trúc **GoLane Drive-Th
 
 ```mermaid
 flowchart TB
-    Client["Trình duyệt Web (React 18)<br/>Khách hàng · Nhân viên · Admin"]
+    Client["Trình duyệt Web (React 18)<br/>Khách hàng · Trạm 1 · Bếp · Trạm 2<br/>Quản lý cửa hàng · Admin"]
     ZaloPay["ZaloPay Sandbox API<br/>(Dịch vụ bên ngoài)"]
     Ngrok["ngrok HTTPS Tunnel<br/>(Public Internet URL)"]
 
@@ -561,9 +561,9 @@ flowchart TB
         GW["API Gateway - Nginx (:8080)<br/>Phục vụ React build + Định tuyến /api/*<br/>Chặn /internal/* và /metrics (404)"]
 
         subgraph Services["5 Microservices FastAPI (Python 3.12)"]
-            AUTH["auth-service (:8001)<br/>Đăng ký, Login, JWT, Nhân viên"]
-            MENU["menu-service (:8002)<br/>Chi nhánh, Menu, Còn/Hết món"]
-            ORDER["order-service (:8003)<br/>Đặt đơn, Coupon, Hàng đợi, Trạng thái"]
+            AUTH["auth-service (:8001)<br/>Đăng ký, Login, JWT (role, station_id)<br/>Tài khoản trạm 1 / trạm 2 / bếp / quản lý"]
+            MENU["menu-service (:8002)<br/>Chi nhánh, Menu, Còn/Hết món<br/>Bếp báo hết món, quản lý duyệt"]
+            ORDER["order-service (:8003)<br/>Đặt đơn, Trạm 1 / Bếp / Trạm 2, Hàng đợi<br/>Ước lượng giờ xong, Coupon theo cửa hàng<br/>Hành trình đơn, Báo cáo nhận trễ"]
             PAY["payment-service (:8004)<br/>ZaloPay, Tiền mặt"]
             FB["feedback-service (:8005)<br/>Đánh giá 1-5 sao, Thống kê"]
         end
@@ -600,7 +600,7 @@ flowchart TB
     FB --> DB5
 
     %% Gọi nội bộ giữa các service (REST + X-Internal-Key)
-    ORDER -->|"(1) Lấy giá & kiểm tra món"| MENU
+    ORDER -->|"(1) Lấy giá, số phút làm, kiểm tra món<br/>(1b) Công suất bếp"| MENU
     PAY -->|"(2) Lấy tổng tiền & xác nhận đã trả"| ORDER
     ORDER -->|"(3) Kiểm tra đơn đã thanh toán"| PAY
     FB -->|"(4) Kiểm tra đơn COMPLETED"| ORDER
