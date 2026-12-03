@@ -4,11 +4,18 @@ import { createStaff, getStaff, toggleStaff } from '../../api/admin.js'
 import { errorMessage } from '../../api/client.js'
 
 const EMPTY = { full_name: '', email: '', phone: '', password: '', station_id: '', role: 'STAFF' }
-const ROLE_NAME = { STAFF: 'Nhân viên trạm 1', DELIVERY: 'Nhân viên trạm 2', KITCHEN: 'Bếp' }
+const ROLE_NAME = {
+  STAFF: 'Nhân viên trạm 1',
+  DELIVERY: 'Nhân viên trạm 2',
+  KITCHEN: 'Bếp',
+  MANAGER: 'Quản lý cửa hàng',
+}
 
-export default function StaffTab({ stations }) {
+/** isManager: mod chỉ tạo / khóa nhân viên cửa hàng mình, không tạo được quản lý cửa hàng. */
+export default function StaffTab({ stations, isManager = false }) {
   const [staff, setStaff] = useState(null)
-  const [form, setForm] = useState(EMPTY)
+  const blank = isManager ? { ...EMPTY, station_id: String(stations[0]?.id || '') } : EMPTY
+  const [form, setForm] = useState(blank)
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,7 +60,7 @@ export default function StaffTab({ stations }) {
     setError('')
     try {
       await createStaff({ ...form, full_name: fullName, email, phone: phone || null, station_id: Number(form.station_id) })
-      setForm(EMPTY)
+      setForm(blank)
       setShowForm(false)
       load()
     } catch (err) {
@@ -78,7 +85,11 @@ export default function StaffTab({ stations }) {
   return (
     <div>
       <div className="panel-toolbar">
-        <p className="panel-hint">Mỗi nhân viên được gán một cửa hàng và chỉ thấy đơn của cửa hàng đó.</p>
+        <p className="panel-hint">
+          {isManager
+            ? 'Bạn tạo và khóa được tài khoản trạm 1, trạm 2, bếp của cửa hàng mình.'
+            : 'Mỗi nhân viên được gán một cửa hàng và chỉ thấy đơn của cửa hàng đó.'}
+        </p>
         {!showForm && (
           <button type="button" className="btn btn-small" onClick={() => setShowForm(true)}>+ Thêm nhân viên</button>
         )}
@@ -112,11 +123,12 @@ export default function StaffTab({ stations }) {
                 <option value="STAFF">Nhân viên trạm 1 (nhận đơn, thu tiền)</option>
                 <option value="DELIVERY">Nhân viên trạm 2 (giao món)</option>
                 <option value="KITCHEN">Bếp</option>
+                {!isManager && <option value="MANAGER">Quản lý cửa hàng (mod)</option>}
               </select>
             </label>
             <label className="field">
               Cửa hàng
-              <select value={form.station_id} onChange={set('station_id')} required>
+              <select value={form.station_id} onChange={set('station_id')} required disabled={isManager}>
                 <option value="">-- Chọn --</option>
                 {stations.filter((s) => s.is_active).map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -161,9 +173,11 @@ export default function StaffTab({ stations }) {
                     </span>
                   </td>
                   <td>
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => handleToggle(s)}>
-                      {s.is_active ? 'Khóa' : 'Mở khóa'}
-                    </button>
+                    {!(isManager && s.role === 'MANAGER') && (
+                      <button type="button" className="btn btn-ghost btn-small" onClick={() => handleToggle(s)}>
+                        {s.is_active ? 'Khóa' : 'Mở khóa'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

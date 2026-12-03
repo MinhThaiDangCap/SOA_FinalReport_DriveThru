@@ -409,3 +409,24 @@ def test_available_coupons_for_customer(client):
     r = client.get("/api/orders/coupons/available", params={"subtotal": 15000},
                    headers=auth(10, "CUSTOMER"))
     assert r.json()[0] == {**r.json()[0], "code": "BOT20K", "discount_amount": 15000}
+
+
+# ---------- Mod (MANAGER): quản lý một cửa hàng ----------
+def test_manager_runs_own_station_and_sees_only_its_stats(client):
+    mod1, mod2 = auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
+    oid = place(client)["id"]                                    # đơn ở chi nhánh 1
+    # Làm thay trạm 1 khi thiếu người, chỉ ở cửa hàng mình
+    assert check_in(client, oid, headers=mod2).status_code == 403
+    assert check_in(client, oid, headers=mod1).status_code == 200
+    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 200
+
+    other = place(client, body={**BODY, "station_id": 2})        # đơn ở chi nhánh 2
+    stats_mod = client.get("/api/orders/stats", headers=mod1).json()
+    assert [s["station_id"] for s in stats_mod] == [1]
+    stats_admin = client.get("/api/orders/stats", headers=auth(1, "ADMIN")).json()
+    assert {s["station_id"] for s in stats_admin} == {1, 2}
+    assert client.get(f"/api/orders/{other['id']}", headers=mod1).status_code == 403
+
+    # Mã giảm giá là việc của cả chuỗi: mod không tạo được
+    body = {"code": "MOD10", "discount_type": "PERCENT", "discount_value": 10}
+    assert client.post("/api/orders/coupons", json=body, headers=mod1).status_code == 403

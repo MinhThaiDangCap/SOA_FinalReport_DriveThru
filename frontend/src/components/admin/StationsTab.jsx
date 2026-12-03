@@ -5,7 +5,7 @@ import { createStation, updateStation } from '../../api/menu.js'
 
 const EMPTY = { name: '', address: '', opening_hours: '', kitchen_capacity: 2, is_active: true }
 
-function StationForm({ initial, submitLabel, onSubmit, onCancel }) {
+function StationForm({ initial, submitLabel, onSubmit, onCancel, isManager = false }) {
   const [form, setForm] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,9 +57,11 @@ function StationForm({ initial, submitLabel, onSubmit, onCancel }) {
         Địa chỉ
         <input value={form.address} onChange={set('address')} required maxLength={255} />
       </label>
-      <label className="check">
-        <input type="checkbox" checked={form.is_active} onChange={set('is_active')} /> Đang hoạt động
-      </label>
+      {!isManager && (
+        <label className="check">
+          <input type="checkbox" checked={form.is_active} onChange={set('is_active')} /> Đang hoạt động
+        </label>
+      )}
       <div className="form-actions">
         <button type="submit" className="btn" disabled={busy}>{busy ? 'Đang lưu...' : submitLabel}</button>
         {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>Hủy</button>}
@@ -68,7 +70,8 @@ function StationForm({ initial, submitLabel, onSubmit, onCancel }) {
   )
 }
 
-export default function StationsTab({ stations, onChanged }) {
+/** isManager: mod chỉ sửa cửa hàng của mình, không thêm / đóng cửa hàng. */
+export default function StationsTab({ stations, onChanged, isManager = false }) {
   const [editing, setEditing] = useState(null) // id đang sửa, 'new' = thêm mới
 
   async function save(id, body) {
@@ -81,8 +84,12 @@ export default function StationsTab({ stations, onChanged }) {
   return (
     <div>
       <div className="panel-toolbar">
-        <p className="panel-hint">Cửa hàng ngừng hoạt động sẽ không hiện với khách.</p>
-        {editing !== 'new' && (
+        <p className="panel-hint">
+          {isManager
+            ? 'Bạn sửa được giờ mở cửa, địa chỉ và công suất bếp của cửa hàng mình. Mở / đóng cửa hàng do quản trị viên quyết định.'
+            : 'Cửa hàng ngừng hoạt động sẽ không hiện với khách.'}
+        </p>
+        {!isManager && editing !== 'new' && (
           <button type="button" className="btn btn-small" onClick={() => setEditing('new')}>+ Thêm cửa hàng</button>
         )}
       </div>
@@ -95,7 +102,7 @@ export default function StationsTab({ stations, onChanged }) {
         {stations.map((s) => (
           <li key={s.id}>
             {editing === s.id ? (
-              <StationForm initial={s} submitLabel="Lưu" onSubmit={(b) => save(s.id, b)} onCancel={() => setEditing(null)} />
+              <StationForm initial={s} submitLabel="Lưu" isManager={isManager} onSubmit={(b) => save(s.id, b)} onCancel={() => setEditing(null)} />
             ) : (
               <div className="admin-row">
                 <div>

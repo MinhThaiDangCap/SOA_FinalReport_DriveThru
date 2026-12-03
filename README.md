@@ -59,7 +59,7 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
 - JWT do `auth-service` phát, các service khác tự kiểm tra bằng cùng `JWT_SECRET`.
 - Giá tiền luôn tính ở server, không tin giá client gửi lên.
 
-**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản trị (`ADMIN`). Nhân viên và bếp gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
+**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: xem và quản lý **mọi** chi nhánh). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
 
 **Trạng thái đơn hàng:**
 ```
@@ -162,7 +162,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 5 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway. Cuối cùng in `ĐẠT: 58 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → quản lý cửa hàng chỉ thấy chi nhánh mình → kiểm tra phân quyền và gateway. Cuối cùng in `ĐẠT: 67 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -185,6 +185,7 @@ bash scripts/check-db-isolation.sh
 
 | Vai trò | Email | Cửa hàng |
 |---|---|---|
+| Quản lý cửa hàng (mod) | `manager1@drivethru.vn` | GoLane Quận 7 |
 | Admin | `admin@drivethru.vn` | Toàn hệ thống |
 | Nhân viên trạm 1 (nhận đơn, thu tiền) | `staff1@drivethru.vn` | GoLane Quận 7 |
 | Nhân viên trạm 2 (giao món) | `delivery1@drivethru.vn` | GoLane Quận 7 |
@@ -193,14 +194,15 @@ bash scripts/check-db-isolation.sh
 
 Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ thống vẫn hỗ trợ nhiều chi nhánh, admin thêm chi nhánh và tạo tài khoản nhân viên / bếp cho chi nhánh đó ở `/admin`. Database tạo từ bản cũ (3 chi nhánh): khi khởi động, chi nhánh Thủ Đức, Bình Thạnh tự chuyển sang ngừng hoạt động và tài khoản `staff2/3`, `kitchen2/3` bị khóa (không xóa dữ liệu). Muốn làm sạch hẳn: `docker compose down -v` rồi chạy lại.
 
-**Kịch bản nên thử** (mở 5 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, admin):
+**Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
 2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)).
 3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 3 phút trở xuống), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món* để bật/tắt món của chi nhánh.
 4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**.
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
-7. **Admin** (`/admin`): Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), Đơn hàng (3 cột Trạm 1 / Bếp / Trạm 2 của mọi chi nhánh), Cửa hàng, Thực đơn, Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2** hoặc **bếp** gắn với chi nhánh), Mã giảm giá, Đánh giá.
+7. **Admin** (`/admin`): Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), Đơn hàng (3 cột Trạm 1 / Bếp / Trạm 2 của mọi chi nhánh), Cửa hàng, Thực đơn, Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2** **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá, Đánh giá.
+8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): giống admin nhưng chỉ thấy **chi nhánh của mình**: Tổng quan, Đơn hàng, Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), Báo hết món, Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), Đánh giá. Không sửa thực đơn chung, mã giảm giá hay tạo quản lý khác (việc của admin).
 
 ---
 
@@ -279,8 +281,8 @@ Xem database bằng TablePlus/DBeaver: host `localhost`, port `5433` (đổi t�
 ## 7. Chạy test
 
 Có 2 lớp kiểm thử:
-- **Test API của từng service** (pytest, 88 test: auth 13 · menu 21 · order 26 · payment 16 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
-- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 58 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
+- **Test API của từng service** (pytest, 92 test: auth 14 · menu 22 · order 27 · payment 17 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
+- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 67 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
 
 ```bash
 cd services/payment-service

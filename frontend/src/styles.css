@@ -671,6 +671,11 @@ button:disabled {
   color: #5b21b6;
 }
 
+.role-manager {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .role-kitchen {
   background: #ffedd5;
   color: #9a3412;

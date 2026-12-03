@@ -256,3 +256,55 @@ def test_internal_user_api_requires_internal_key():
     from security import INTERNAL_KEY
     ok = client.get(f"/internal/auth/users/{user_id}", headers={"X-Internal-Key": INTERNAL_KEY})
     assert ok.status_code == 200 and ok.json()["email"] == "khach@drivethru.vn"
+
+
+# ---------- Mod (MANAGER): quản lý một cửa hàng ----------
+def _login(email):
+    token = client.post("/api/auth/login", json={"email": email, "password": "Password123"}).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_manager_only_manages_staff_of_own_station():
+    db = TestingSessionLocal()
+    db.add_all([
+        User(email="admin@drivethru.vn", hashed_password=hash_password("Password123"),
+             full_name="Admin Test", role="ADMIN"),
+        User(email="other@drivethru.vn", hashed_password=hash_password("Password123"),
+             full_name="Bếp Chi Nhánh 2", role="KITCHEN", station_id=2),
+    ])
+    db.commit()
+    db.close()
+    admin = _login("admin@drivethru.vn")
+
+    # Chỉ admin tạo được quản lý cửa hàng
+    res = client.post("/api/auth/staff", headers=admin, json={
+        "email": "mod1@drivethru.vn", "password": "Password123",
+        "full_name": "Quản Lý Quận 7", "station_id": 1, "role": "MANAGER"})
+    assert res.status_code == 201 and res.json()["role"] == "MANAGER"
+    mod = _login("mod1@drivethru.vn")
+
+    # Mod tạo nhân viên cho cửa hàng mình được, cửa hàng khác / tài khoản quản lý thì không
+    ok = client.post("/api/auth/staff", headers=mod, json={
+        "email": "t1@drivethru.vn", "password": "Password123",
+        "full_name": "Trạm Một", "station_id": 1, "role": "STAFF"})
+    assert ok.status_code == 201
+    assert client.post("/api/auth/staff", headers=mod, json={
+        "email": "t2@drivethru.vn", "password": "Password123",
+        "full_name": "Chi Nhánh Khác", "station_id": 2, "role": "STAFF"}).status_code == 403
+    assert client.post("/api/auth/staff", headers=mod, json={
+        "email": "m2@drivethru.vn", "password": "Password123",
+        "full_name": "Mod Khác", "station_id": 1, "role": "MANAGER"}).status_code == 403
+
+    # Mod chỉ thấy nhân viên cửa hàng mình; admin thấy tất cả
+    assert {u["email"] for u in client.get("/api/auth/staff", headers=mod).json()} == {
+        "mod1@drivethru.vn", "t1@drivethru.vn"}
+    assert len(client.get("/api/auth/staff", headers=admin).json()) == 3
+
+    # Mod khóa được nhân viên cửa hàng mình, không khóa được chi nhánh khác
+    other_id = next(u["id"] for u in client.get("/api/auth/staff", headers=admin).json()
+                    if u["email"] == "other@drivethru.vn")
+    assert client.patch(f"/api/auth/staff/{ok.json()['id']}/toggle-active", headers=mod).status_code == 200
+    assert client.patch(f"/api/auth/staff/{other_id}/toggle-active", headers=mod).status_code == 403
+
+    # Nhân viên thường không vào được quản lý nhân viên
+    assert client.get("/api/auth/staff", headers=_login("other@drivethru.vn")).status_code == 403

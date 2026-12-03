@@ -236,3 +236,24 @@ def test_kitchen_capacity_and_internal_station_list(client, data):
     assert listed.status_code == 200
     assert [(s["id"], s["kitchen_capacity"]) for s in listed.json()] == [(sid, 4)]
     assert client.get("/internal/stations").status_code in (401, 403)  # thiếu key nội bộ
+
+
+# ---------- Mod (MANAGER): quản lý một cửa hàng ----------
+def test_manager_edits_only_own_station_and_cannot_close_it(client, data):
+    sid = data["station"]["id"]
+    mod = make_token("MANAGER", user_id=7, station_id=sid)
+    body = {"name": "Quận 7 mới", "address": "Địa chỉ mới", "opening_hours": "07:00 - 22:00",
+            "kitchen_capacity": 4, "is_active": False}
+    r = client.put(f"/api/menu/stations/{sid}", json=body, headers=mod)
+    assert r.status_code == 200
+    assert r.json()["kitchen_capacity"] == 4 and r.json()["is_active"] is True  # không tự đóng cửa hàng
+
+    other = client.post("/api/menu/stations", json={"name": "Thủ Đức", "address": "XLHN"}, headers=ADMIN).json()
+    assert client.put(f"/api/menu/stations/{other['id']}", json=body, headers=mod).status_code == 403
+    # Không tạo cửa hàng, không sửa thực đơn chung
+    assert client.post("/api/menu/stations", json={"name": "X", "address": "Y"}, headers=mod).status_code == 403
+    assert client.post("/api/menu/categories", json={"name": "Mới"}, headers=mod).status_code == 403
+    # Báo hết món ở cửa hàng mình được, cửa hàng khác thì không
+    item_id = data["items"][0]["id"]
+    assert client.put(availability_url(sid, item_id), json={"available": False}, headers=mod).status_code == 200
+    assert client.put(availability_url(other["id"], item_id), json={"available": False}, headers=mod).status_code == 403

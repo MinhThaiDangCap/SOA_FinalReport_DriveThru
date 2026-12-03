@@ -13,10 +13,11 @@ Mô hình vận hành **2 trạm**: khách đặt trước trên web (chưa tr�
 2. **Nhân viên trạm 1 (`STAFF`)**: Tìm đơn theo mã / biển số, đối chiếu biển số qua camera, nhận đơn và thu tiền mặt (hoặc chờ khách trả ZaloPay), sửa biển số sau khi xác minh, hủy đơn quá hạn giữ.
 3. **Bếp (`KITCHEN`)**: Báo hết món (bếp biết nguyên liệu), làm món theo hàng đợi ưu tiên, in phiếu dán lên túi, báo món đã xong.
 4. **Nhân viên trạm 2 (`DELIVERY`)**: Nghe mã khách đọc, đối chiếu biển số, giao món. Tài khoản riêng, chỉ thấy màn hình trạm 2; không nhận đơn, thu tiền hay hủy đơn (việc của trạm 1), ngược lại trạm 1 không giao món.
-5. **Quản trị viên (`ADMIN`)**: Quản lý cửa hàng, thực đơn, mã giảm giá, tài khoản nhân viên trạm / bếp, xem thống kê; làm thay được việc của bếp và trạm 2 khi cần.
-6. **ZaloPay Sandbox (hệ thống ngoài)**: Thu tiền online (QR, thẻ ATM, thẻ quốc tế), gửi callback và cho tra cứu trạng thái giao dịch.
+5. **Quản lý cửa hàng (`MANAGER`, mod)**: Quản trị **một** chi nhánh: xem thống kê và đơn của chi nhánh, sửa thông tin cửa hàng (giờ mở cửa, công suất bếp), báo hết món, tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh; làm thay được việc trạm 1, bếp, trạm 2. Không sửa thực đơn chung, mã giảm giá, không thêm / đóng chi nhánh, không tạo quản lý khác.
+6. **Quản trị viên (`ADMIN`)**: Quản lý **mọi** chi nhánh, thực đơn, mã giảm giá, tài khoản nhân viên trạm / bếp / quản lý cửa hàng, xem thống kê toàn hệ thống; làm thay được việc của bếp và trạm 2 khi cần.
+7. **ZaloPay Sandbox (hệ thống ngoài)**: Thu tiền online (QR, thẻ ATM, thẻ quốc tế), gửi callback và cho tra cứu trạng thái giao dịch.
 
-Nhân viên trạm và bếp **gắn với một chi nhánh** (`station_id` trong JWT) và chỉ thao tác được đơn / món của chi nhánh đó.
+Nhân viên trạm, bếp và quản lý cửa hàng **gắn với một chi nhánh** (`station_id` trong JWT) và chỉ thao tác được đơn / món của chi nhánh đó.
 
 ```mermaid
 flowchart LR
@@ -24,6 +25,7 @@ flowchart LR
     S1((Nhân viên trạm 1))
     K((Bếp))
     S2((Nhân viên trạm 2))
+    M((Quản lý cửa hàng))
     A((Quản trị viên))
     Z((ZaloPay Sandbox))
 
@@ -78,6 +80,10 @@ flowchart LR
 
     S2 --> UC17
 
+    M --> UC18
+    M --> UC19
+    M --> UC21
+    M --> UC14
     A --> UC18
     A --> UC19
     A --> UC20
@@ -112,7 +118,7 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC16** | Báo hết món | Bếp | `menu-service` | Chỉ ở chi nhánh của mình (nhân viên trạm không có quyền này). |
 | **UC17** | Giao món tại trạm 2 | Nhân viên trạm 2 | `order-service` | Khách đọc mã, đối chiếu biển số, `READY → COMPLETED`. |
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service` | Chỉ đơn `COMPLETED`, mỗi đơn 1 lần; 1–2 sao bắt buộc lý do. |
-| **UC18–21** | Quản trị | Admin | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN theo chi nhánh, mã giảm giá, thống kê. |
+| **UC18–21** | Quản trị | Admin, Quản lý cửa hàng | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN / MANAGER theo chi nhánh, mã giảm giá, thống kê. Quản lý cửa hàng chỉ thao tác trên chi nhánh của mình và không dùng UC20 (mã giảm giá). |
 
 ---
 
@@ -147,7 +153,7 @@ erDiagram
         varchar hashed_password
         varchar full_name
         varchar phone
-        varchar role "CUSTOMER | STAFF | DELIVERY | KITCHEN | ADMIN"
+        varchar role "CUSTOMER | STAFF | DELIVERY | KITCHEN | MANAGER | ADMIN"
         int station_id "Logical -> menu_db.stations.id"
         boolean is_active
         datetime created_at
@@ -313,7 +319,7 @@ erDiagram
 | `hashed_password` | `VARCHAR(255)` | `NOT NULL` | Mật khẩu đã băm bằng `bcrypt` |
 | `full_name` | `VARCHAR(100)` | `NOT NULL` | Họ và tên |
 | `phone` | `VARCHAR(20)` | `NULL` | Số điện thoại (10 số) |
-| `role` | `VARCHAR(20)` | `NOT NULL, DEFAULT 'CUSTOMER'` | Vai trò: `CUSTOMER`, `STAFF` (trạm 1), `DELIVERY` (trạm 2), `KITCHEN` (bếp), `ADMIN` |
+| `role` | `VARCHAR(20)` | `NOT NULL, DEFAULT 'CUSTOMER'` | Vai trò: `CUSTOMER`, `STAFF` (trạm 1), `DELIVERY` (trạm 2), `KITCHEN` (bếp), `MANAGER` (quản lý 1 cửa hàng), `ADMIN` |
 | `station_id` | `INTEGER` | `NULL` | Tham chiếu logic `stations.id` (bắt buộc với `STAFF`, `DELIVERY`, `KITCHEN`) |
 | `is_active` | `BOOLEAN` | `NOT NULL, DEFAULT TRUE` | Trạng thái hoạt động (Khóa/Mở tài khoản) |
 | `created_at` | `TIMESTAMP` | `NOT NULL` | Thời điểm tạo |

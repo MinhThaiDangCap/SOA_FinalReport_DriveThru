@@ -6,7 +6,7 @@ Chạy sau khi `docker compose up -d --build` (chỉ cần Python 3, không cầ
     python scripts/smoke_test.py --base-url https://<domain>.ngrok-free.app   # qua ngrok
 
 Script đi hết một vòng nghiệp vụ như người dùng thật và dừng ở bước đầu tiên bị sai:
-đăng nhập 5 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
+đăng nhập 6 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
 -> bếp làm món (đơn nhanh trước) -> trạm 2 giao món -> khách đánh giá
 -> trạm 1 nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal).
 Dữ liệu tạo ra là đơn và đánh giá thật trong database (tài khoản mẫu, cửa hàng 1).
@@ -80,6 +80,7 @@ def main():
                         ("nhân viên trạm 1", "staff1@drivethru.vn"),
                         ("nhân viên trạm 2", "delivery1@drivethru.vn"),
                         ("bếp", "kitchen1@drivethru.vn"),
+                        ("quản lý cửa hàng", "manager1@drivethru.vn"),
                         ("admin", "admin@drivethru.vn")):
         data = expect(api, f"Đăng nhập {role}", "POST", "/api/auth/login", 200,
                       body={"email": email, "password": PASSWORD})
@@ -87,6 +88,7 @@ def main():
     customer, staff, delivery, kitchen, admin = (
         tokens["khách"], tokens["nhân viên trạm 1"], tokens["nhân viên trạm 2"],
         tokens["bếp"], tokens["admin"])
+    manager = tokens["quản lý cửa hàng"]
     expect(api, "Sai mật khẩu bị từ chối", "POST", "/api/auth/login", 401,
            body={"email": "khachhang@drivethru.vn", "password": "SaiMatKhau1"})
 
@@ -194,6 +196,22 @@ def main():
            headers={"X-Internal-Key": "doan-thu"})
     expect(api, "Gateway chặn /metrics", "GET", "/metrics", 404)
     expect(api, "Admin xem được thống kê đơn", "GET", "/api/orders/stats", 200, token=admin)
+
+    print("\n9. Quản lý cửa hàng (mod) chỉ quản lý chi nhánh của mình")
+    mstats = expect(api, "Mod xem thống kê", "GET", "/api/orders/stats", 200, token=manager)
+    check("Thống kê của mod chỉ có chi nhánh 1", {s["station_id"] for s in mstats} <= {1}, mstats)
+    mstaff = expect(api, "Mod xem nhân viên", "GET", "/api/auth/staff", 200, token=manager)
+    check("Nhân viên mod thấy đều thuộc chi nhánh 1", all(u["station_id"] == 1 for u in mstaff), mstaff)
+    expect(api, "Mod không tạo được mã giảm giá -> 403", "POST", "/api/orders/coupons", 403, token=manager,
+           body={"code": "MODTEST", "discount_type": "PERCENT", "discount_value": 10})
+    expect(api, "Mod không thêm được cửa hàng -> 403", "POST", "/api/menu/stations", 403, token=manager,
+           body={"name": "Chi nhánh lậu", "address": "Không có"})
+    expect(api, "Mod không tạo được tài khoản quản lý -> 403", "POST", "/api/auth/staff", 403,
+           token=manager, body={"email": "mod2@drivethru.vn", "password": PASSWORD,
+                                "full_name": "Mod Thứ Hai", "station_id": 1, "role": "MANAGER"})
+    expect(api, "Mod không tạo được nhân viên chi nhánh khác -> 403", "POST", "/api/auth/staff", 403,
+           token=manager, body={"email": "nv2@drivethru.vn", "password": PASSWORD,
+                                "full_name": "Nhân Viên Khác", "station_id": 2, "role": "STAFF"})
 
     print(f"\nĐẠT: {passed} bước kiểm tra đều đúng.")
 

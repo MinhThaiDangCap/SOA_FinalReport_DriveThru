@@ -112,11 +112,11 @@ def set_availability(
     item_id: int,
     payload: AvailabilityIn,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "MANAGER", "ADMIN")),
 ):
-    """Bếp biết nguyên liệu nên bếp báo hết món, chỉ ở chi nhánh của mình;
+    """Bếp và mod (quản lý cửa hàng) báo còn / hết món, chỉ ở chi nhánh của mình;
     admin sửa được mọi chi nhánh. Nhân viên trạm (STAFF) không có quyền này."""
-    if user["role"] == "KITCHEN" and user["station_id"] != station_id:
+    if user["role"] in ("KITCHEN", "MANAGER") and user["station_id"] != station_id:
         raise HTTPException(
             status_code=403, detail="Bạn chỉ được cập nhật món ở cửa hàng của mình"
         )
@@ -163,10 +163,17 @@ def update_station(
     station_id: int,
     payload: StationIn,
     db: Session = Depends(get_db),
-    _: dict = Depends(require_roles("ADMIN")),
+    user: dict = Depends(require_roles("MANAGER", "ADMIN")),
 ):
+    """Admin sửa mọi cửa hàng. Mod (quản lý cửa hàng) chỉ sửa cửa hàng của mình và
+    không tự đóng / mở cửa hàng được (việc của admin)."""
+    if user["role"] == "MANAGER" and user["station_id"] != station_id:
+        raise HTTPException(status_code=403, detail="Bạn chỉ được sửa cửa hàng của mình")
     station = _get_station(db, station_id)
-    for field, value in payload.model_dump().items():
+    data = payload.model_dump()
+    if user["role"] == "MANAGER":
+        data.pop("is_active", None)
+    for field, value in data.items():
         setattr(station, field, value)
     db.commit()
     db.refresh(station)

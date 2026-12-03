@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timedelta
-from typing import List
+from typing import List, Optional
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends, HTTPException, status
@@ -47,6 +47,18 @@ AUTH_REGISTRATIONS_TOTAL = Counter(
 # Tài khoản do ADMIN quản lý, luôn gắn với một chi nhánh:
 # STAFF = nhân viên trạm 1 (nhận đơn, thu tiền), DELIVERY = nhân viên trạm 2 (giao món), KITCHEN = bếp
 STAFF_ROLES = ("STAFF", "DELIVERY", "KITCHEN")
+# MANAGER = mod, quản lý một cửa hàng: quản lý nhân viên của cửa hàng mình. Chỉ ADMIN tạo được MANAGER.
+MANAGED_ROLES = STAFF_ROLES + ("MANAGER",)
+
+
+def _require_admin_or_manager(payload: dict) -> tuple[str, Optional[int]]:
+    """Trả về (role, station_id của mod). Người khác: 403."""
+    role = payload.get("role")
+    if role not in ("ADMIN", "MANAGER"):
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên hoặc quản lý cửa hàng được làm việc này.")
+    if role == "MANAGER" and payload.get("station_id") is None:
+        raise HTTPException(status_code=403, detail="Tài khoản quản lý chưa được gán cửa hàng.")
+    return role, payload.get("station_id")
 
 
 def seed_default_accounts():
@@ -61,6 +73,14 @@ def seed_default_accounts():
                 "phone": "0901111111",
                 "role": "ADMIN",
                 "station_id": None,
+            },
+            {
+                "email": "manager1@drivethru.vn",
+                "password": "Password123",
+                "full_name": "Đặng Minh Quân (Quản lý CN Quận 7)",
+                "phone": "0907777771",
+                "role": "MANAGER",
+                "station_id": 1,
             },
             {
                 "email": "staff1@drivethru.vn",
@@ -314,18 +334,21 @@ def get_me(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["STAFF Management (ADMIN)"],
-    summary="[ADMIN] Tạo tài khoản nhân viên gán theo cửa hàng (station)",
+    summary="[ADMIN / MANAGER] Tạo tài khoản nhân viên gán theo cửa hàng (station)",
 )
 def create_staff(
     req: CreateStaffRequest,
     current_payload: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_payload.get("role") != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chỉ Quản trị viên (ADMIN) mới có quyền tạo tài khoản nhân viên.",
-        )
+    """ADMIN tạo mọi loại (kể cả quản lý cửa hàng) cho mọi chi nhánh.
+    MANAGER (mod) chỉ tạo nhân viên trạm 1, trạm 2, bếp cho cửa hàng của mình."""
+    role, own_station = _require_admin_or_manager(current_payload)
+    if role == "MANAGER":
+        if req.role == "MANAGER":
+            raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới tạo được tài khoản quản lý cửa hàng.")
+        if req.station_id != own_station:
+            raise HTTPException(status_code=403, detail="Bạn chỉ được tạo nhân viên cho cửa hàng của mình.")
 
     if db.query(User).filter(User.email == req.email).first():
         raise HTTPException(
@@ -351,41 +374,37 @@ def create_staff(
     "/api/auth/staff",
     response_model=List[UserResponse],
     tags=["STAFF Management (ADMIN)"],
-    summary="[ADMIN] Lấy danh sách toàn bộ nhân viên",
+    summary="[ADMIN / MANAGER] Danh sách nhân viên (mod chỉ thấy cửa hàng mình)",
 )
 def list_staff(
     current_payload: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_payload.get("role") != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chỉ ADMIN mới được xem danh sách nhân viên.",
-        )
-    return (
-        db.query(User)
-        .filter(User.role.in_(STAFF_ROLES))
-        .order_by(User.id.asc())
-        .all()
-    )
+    role, own_station = _require_admin_or_manager(current_payload)
+    q = db.query(User).filter(User.role.in_(MANAGED_ROLES))
+    if role == "MANAGER":
+        q = q.filter(User.station_id == own_station)
+    return q.order_by(User.id.asc()).all()
 
 
 @app.patch(
     "/api/auth/staff/{staff_id}/toggle-active",
     response_model=UserResponse,
     tags=["STAFF Management (ADMIN)"],
-    summary="[ADMIN] Khóa hoặc mở khóa tài khoản nhân viên",
+    summary="[ADMIN / MANAGER] Khóa hoặc mở khóa tài khoản nhân viên",
 )
 def toggle_staff_status(
     staff_id: int,
     current_payload: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_payload.get("role") != "ADMIN":
-        raise HTTPException(status_code=403, detail="Chỉ ADMIN mới có quyền thực hiện.")
-    staff = db.query(User).filter(User.id == staff_id, User.role.in_(STAFF_ROLES)).first()
+    role, own_station = _require_admin_or_manager(current_payload)
+    staff = db.query(User).filter(User.id == staff_id, User.role.in_(MANAGED_ROLES)).first()
     if not staff:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    # Mod chỉ khóa nhân viên (không phải quản lý khác) của cửa hàng mình
+    if role == "MANAGER" and (staff.role == "MANAGER" or staff.station_id != own_station):
+        raise HTTPException(status_code=403, detail="Bạn chỉ được khóa nhân viên của cửa hàng mình.")
     staff.is_active = not staff.is_active
     db.commit()
     db.refresh(staff)
