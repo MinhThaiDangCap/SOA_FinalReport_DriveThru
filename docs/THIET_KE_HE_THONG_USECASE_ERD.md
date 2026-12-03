@@ -57,6 +57,7 @@ flowchart LR
         UC21["Xem thống kê"]
         UC22["Duyệt báo hết món"]
         UC23["Theo dõi hành trình đơn"]
+        UC24["Xem đơn bếp nhận làm trễ"]
     end
 
     C --> UC2
@@ -88,6 +89,7 @@ flowchart LR
     M --> UC21
     M --> UC22
     M --> UC23
+    M --> UC24
     M --> UC14
     UC16 -. "gửi tới" .-> UC22
     A --> UC18
@@ -96,6 +98,7 @@ flowchart LR
     A --> UC21
     A --> UC22
     A --> UC23
+    A --> UC24
     A --> UC14
     A --> UC17
 
@@ -130,6 +133,7 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service` | Chỉ đơn `COMPLETED`, mỗi đơn 1 lần; 1–2 sao bắt buộc lý do. |
 | **UC18–21** | Quản trị | Admin, Quản lý cửa hàng | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN / MANAGER theo chi nhánh, mã giảm giá, thống kê. Quản lý cửa hàng chỉ thao tác trên chi nhánh của mình. UC20: admin tạo / sửa / xóa mã cho cả chuỗi; quản lý chỉ bật / tắt mã ở cửa hàng mình (`coupon_station_off`). |
 | **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng, Admin | `order-service` | Từ `order_status_history`: đặt trước → trạm 1 nhận → thanh toán vào bếp → bếp bắt đầu → món xong → trạm 2 giao (hoặc hủy), mỗi mốc có giờ, người làm và thời gian chờ giữa 2 mốc. |
+| **UC24** | Xem đơn bếp nhận làm trễ | Quản lý cửa hàng, Admin | `order-service` | `GET /api/orders/reports/late-starts`: đơn từ lúc vào bếp (`confirmed_at`) tới lúc bếp bấm "Bắt đầu làm" (lịch sử `PREPARING`) mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Tổng số đơn, số đơn trễ, tỉ lệ, chờ trung bình / lâu nhất; mỗi đơn có giờ vào bếp, giờ nhận và người nhận, giờ hẹn, giờ xong (trễ hẹn hay không), giờ giao. Lấy từ `orders` + `order_status_history`, không cần bảng mới. |
 
 ---
 

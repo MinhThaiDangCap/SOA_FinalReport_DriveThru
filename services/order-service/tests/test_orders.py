@@ -477,3 +477,50 @@ def test_manager_toggles_coupon_only_at_own_station(client):
     client.put(f"/api/orders/coupons/{coupon['id']}/stations/2", json={"enabled": False}, headers=admin)
     assert client.delete(f"/api/orders/coupons/{coupon['id']}", headers=admin).status_code == 204
     assert client.get("/api/orders/coupons", headers=admin).json() == []
+
+
+# ---------- Báo cáo đơn bếp nhận làm trễ ----------
+def test_late_start_report_for_manager(client):
+    from app.database import get_db
+    from app.models import Order
+
+    on_time = in_kitchen(client)                      # bếp nhận ngay
+    late = in_kitchen(client, {**BODY, "items": [DRINK]})
+    waiting = in_kitchen(client)                      # chưa nhận, đã chờ lâu
+    other = place(client, {**BODY, "station_id": 2})["id"]   # chi nhánh 2
+    assert check_in(client, other, headers=auth(21, "STAFF", 2)).status_code == 200
+    paid(client, other)
+    db = next(app.dependency_overrides[get_db]())
+    for oid, minutes in ((late, 14), (waiting, 12), (other, 30)):
+        db.get(Order, oid).confirmed_at = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    db.commit()
+    db.close()
+    set_status(client, on_time, "PREPARING", KITCHEN1)
+    set_status(client, late, "PREPARING", KITCHEN1)
+    set_status(client, late, "READY", KITCHEN1)
+    set_status(client, other, "PREPARING", auth(31, "KITCHEN", 2))
+
+    mod1 = auth(50, "MANAGER", 1)
+    r = client.get("/api/orders/reports/late-starts", headers=mod1)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert (rep["kitchen_orders"], rep["late_orders"], rep["waiting_late_now"]) == (3, 2, 1)
+    assert [row["order_id"] for row in rep["rows"]] == [late, waiting]   # chờ lâu nhất trước
+    first = rep["rows"][0]
+    assert first["wait_minutes"] == 14 and first["started_by"] == 30
+    assert first["ready_at"] is not None and first["still_waiting"] is False
+    assert first["items"] == ["1 × Coca-Cola"] and first["pickup_code"]
+    assert rep["rows"][1]["still_waiting"] is True and rep["rows"][1]["started_at"] is None
+    assert rep["max_wait_minutes"] == 14
+
+    # Ngưỡng cao hơn thì ít đơn trễ hơn; mod không xem được chi nhánh khác
+    assert client.get("/api/orders/reports/late-starts", params={"threshold": 13},
+                      headers=mod1).json()["late_orders"] == 1
+    assert client.get("/api/orders/reports/late-starts", params={"station_id": 2},
+                      headers=mod1).json()["late_orders"] == 2
+    admin_all = client.get("/api/orders/reports/late-starts", headers=auth(1, "ADMIN")).json()
+    assert admin_all["late_orders"] == 3
+    for who in (STAFF1, KITCHEN1, CUSTOMER):
+        assert client.get("/api/orders/reports/late-starts", headers=who).status_code == 403
+    assert client.get("/api/orders/reports/late-starts", params={"date_from": "2026-01-02",
+                      "date_to": "2026-01-01"}, headers=mod1).status_code == 400

@@ -703,3 +703,44 @@
 .btn-danger-text {
   color: var(--brand-dark);
 }
+
+/* Đơn bếp nhận làm trễ */
+.late-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 8px;
+}
+.late-toolbar .station-filter {
+  margin: 0;
+}
+.stat-card.stat-alert {
+  border-top-color: var(--brand);
+  background: var(--brand-soft);
+}
+.stat-card.stat-alert strong {
+  color: var(--brand-dark);
+}
+.late-table td {
+  vertical-align: top;
+}
+.late-table .row-click {
+  cursor: pointer;
+}
+.late-table .row-click:hover td {
+  background: var(--brand-soft);
+}
+.late-wait {
+  color: var(--brand-dark);
+}
+.late-pill {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 0.8rem;
+  font-weight: 600;
+}

@@ -4,6 +4,7 @@ import { errorMessage } from '../api/client.js'
 import { getAllStations, getSoldOutReports, getStations } from '../api/menu.js'
 import AvailabilityPanel from '../components/AvailabilityPanel.jsx'
 import CouponsTab from '../components/admin/CouponsTab.jsx'
+import LateOrdersTab from '../components/admin/LateOrdersTab.jsx'
 import Icon from '../components/Icon.jsx'
 import MenuTab from '../components/admin/MenuTab.jsx'
 import OverviewTab from '../components/admin/OverviewTab.jsx'
@@ -19,6 +20,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 const TABS = [
   { key: 'overview', label: 'Tổng quan' },
   { key: 'orders', label: 'Đơn hàng' },
+  { key: 'late', label: 'Đơn nhận trễ' },
   { key: 'stations', label: 'Cửa hàng' },
   { key: 'menu', label: 'Thực đơn', adminOnly: true },
   { key: 'soldout', label: 'Báo hết món' },
@@ -177,6 +179,7 @@ export default function AdminPage() {
 
       {tab === 'overview' && <OverviewTab stations={stations} />}
       {tab === 'orders' && <OrderBoard stationId={ownStation || undefined} stationNames={names} />}
+      {tab === 'late' && <LateOrdersTab stations={stations} ownStation={ownStation} />}
       {tab === 'stations' && <StationsTab stations={stations} onChanged={loadStations} isManager={isManager} />}
       {tab === 'menu' && <MenuTab />}
       {tab === 'soldout' && (ownStation || soldStation) && (

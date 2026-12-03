@@ -164,7 +164,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, duyệt báo hết món của bếp, bật tắt mã giảm giá ở cửa hàng mình. Cuối cùng in `ĐẠT: 84 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, duyệt báo hết món của bếp, bật tắt mã giảm giá ở cửa hàng mình. Cuối cùng in `ĐẠT: 88 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -204,7 +204,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
 7. **Admin** (`/admin`): Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), Đơn hàng (3 cột Trạm 1 / Bếp / Trạm 2 của mọi chi nhánh), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
-8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): giống admin nhưng chỉ thấy **chi nhánh của mình**: Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
+8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): giống admin nhưng chỉ thấy **chi nhánh của mình**: Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), **Đơn nhận trễ** (số đơn bếp bấm "Bắt đầu làm" chậm từ 10 phút sau khi khách trả tiền, tỉ lệ, thời gian chờ trung bình / lâu nhất, đơn đang chờ quá ngưỡng; mỗi đơn ghi đủ giờ vào bếp, giờ bếp nhận và ai nhận, giờ hẹn, giờ xong, giờ giao; chọn hôm nay / 7 ngày / 30 ngày và ngưỡng 5–20 phút), Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
 
 ---
 
@@ -283,8 +283,8 @@ Xem database bằng TablePlus/DBeaver: host `localhost`, port `5433` (đổi t�
 ## 7. Chạy test
 
 Có 2 lớp kiểm thử:
-- **Test API của từng service** (pytest, 96 test: auth 14 · menu 25 · order 28 · payment 17 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
-- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 84 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
+- **Test API của từng service** (pytest, 97 test: auth 14 · menu 25 · order 29 · payment 17 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
+- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 88 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
 
 ```bash
 cd services/payment-service

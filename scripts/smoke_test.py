@@ -251,6 +251,12 @@ def main():
     expect(api, "Mod không xóa được mã -> 403", "DELETE", curl, 403, token=manager)
     expect(api, "Admin xóa mã", "DELETE", curl, 204, token=admin)
 
+    late = expect(api, "Mod xem đơn bếp nhận làm trễ", "GET", "/api/orders/reports/late-starts", 200,
+                  token=manager)
+    check("Báo cáo nhận trễ chỉ có chi nhánh 1", all(r["station_id"] == 1 for r in late["rows"]), late)
+    expect(api, "Bếp không xem được báo cáo nhận trễ -> 403", "GET", "/api/orders/reports/late-starts",
+           403, token=kitchen)
+
     print(f"\nĐẠT: {passed} bước kiểm tra đều đúng.")
 
 
