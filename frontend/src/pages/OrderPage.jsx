@@ -200,9 +200,16 @@ export default function OrderPage() {
           </div>
         </div>
       )}
-      {order.estimated_ready_at && ['CONFIRMED', 'PREPARING'].includes(status) && (
-        <EstimateBox iso={order.estimated_ready_at} />
+      {status === 'CONFIRMED' && (
+        <div className="estimate-box">
+          <Icon name="clock" size={22} />
+          <div>
+            <strong>Đã thanh toán, đơn đang chờ bếp</strong>
+            <p>Giờ món xong sẽ hiện ngay khi bếp bắt đầu làm đơn của bạn. Mời bạn chờ ở bãi đỗ.</p>
+          </div>
+        </div>
       )}
+      {status === 'PREPARING' && order.estimated_ready_at && <EstimateBox iso={order.estimated_ready_at} />}
 
       {notice && <div className="form-error" role="alert">{notice}</div>}
 

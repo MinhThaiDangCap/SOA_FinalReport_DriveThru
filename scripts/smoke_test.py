@@ -129,8 +129,8 @@ def main():
     expect(api, "Đã thu tiền mặt, đơn vào bếp", "POST", "/api/payments/cash/confirm", 200,
            token=staff, body={"order_id": oid})
     order = expect(api, "Xem đơn", "GET", f"/api/orders/{oid}", 200, token=customer)
-    check("Đơn đã vào bếp (CONFIRMED) và có giờ xong", order["status"] == "CONFIRMED"
-          and bool(order.get("estimated_ready_at")), order)
+    check("Đơn đã vào bếp (CONFIRMED), bếp chưa làm nên chưa có giờ hẹn", order["status"] == "CONFIRMED"
+          and order.get("estimated_ready_at") is None, order)
 
     print("\n5. Bếp làm món, trạm 2 giao")
     quick = place(1)
@@ -143,9 +143,11 @@ def main():
     check("Bếp thấy cả 2 đơn đã trả tiền", oid in ids and quick["id"] in ids, ids)
     expect(api, "Nhân viên trạm 1 không làm việc của bếp -> 403", "PATCH", f"/api/orders/{oid}/status",
            403, token=staff, body={"status": "PREPARING"})
-    for st in ("PREPARING", "READY"):
-        expect(api, f"Bếp chuyển sang {st}", "PATCH", f"/api/orders/{oid}/status", 200,
-               token=kitchen, body={"status": st})
+    started = expect(api, "Bếp bắt đầu làm (PREPARING)", "PATCH", f"/api/orders/{oid}/status", 200,
+                     token=kitchen, body={"status": "PREPARING"})
+    check("Bếp bắt đầu làm thì mới có giờ hẹn xong", bool(started.get("estimated_ready_at")), started)
+    expect(api, "Bếp chuyển sang READY", "PATCH", f"/api/orders/{oid}/status", 200,
+           token=kitchen, body={"status": "READY"})
     expect(api, "Nhân viên trạm 1 không xem được màn hình trạm 2 -> 403", "GET",
            "/api/orders/station/ready", 403, token=staff)
     expect(api, "Nhân viên trạm 2 không nhận đơn ở trạm 1 -> 403", "GET",

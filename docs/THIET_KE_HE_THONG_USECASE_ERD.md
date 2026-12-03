@@ -123,7 +123,7 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC11** | Xác nhận đơn tại trạm 1 | Nhân viên trạm 1 | `order-service` | Tìm theo mã / biển số, đối chiếu biển số qua camera, `HOLD → AWAITING_PAYMENT`, chọn cách trả (đổi được khi chưa trả). |
 | **UC12** | Thu tiền mặt | Nhân viên trạm 1 | `payment-service`, `order-service` | Ghi giao dịch `CASH` rồi báo `order-service` `AWAITING_PAYMENT → CONFIRMED` (vào bếp). Bấm lại vẫn an toàn. |
 | **UC13** | Sửa biển số xe | Khách (khi đơn còn treo), Nhân viên trạm 1 | `order-service` | Biển số không khớp: xác minh tên / 3 số cuối SĐT rồi sửa; ghi lịch sử người sửa. |
-| **UC14–15** | Chế biến món, In phiếu | Bếp | `order-service` | Hàng đợi bếp: đơn đang làm → đơn chờ quá 10 phút → **đơn làm nhanh trước**. In phiếu 80mm (mã, biển số, món) dán lên túi. `CONFIRMED → PREPARING → READY`; giờ dự kiến tính lại cho cả hàng đợi. |
+| **UC14–15** | Chế biến món, In phiếu | Bếp | `order-service` | Hàng đợi bếp: đơn đang làm → đơn chờ quá 10 phút → **đơn làm nhanh trước**. In phiếu 80mm (mã, biển số, món) dán lên túi. `CONFIRMED → PREPARING → READY`; bấm "Bắt đầu làm" thì đơn mới có giờ hẹn xong (giờ bắt đầu + số phút của đơn). |
 | **UC16** | Báo hết món | Bếp | `menu-service` | Bếp gửi báo (`sold_out_reports`, trạng thái `PENDING`) ở chi nhánh của mình; bếp **không** tự bật / tắt món. Báo trùng món đang chờ thì không tạo báo mới. |
 | **UC22** | Duyệt báo hết món | Quản lý cửa hàng, Admin | `menu-service` | Quản lý thấy số báo trên tab, banner và tiếng báo; **Tắt món** (`APPROVED`, khách thấy "Hết món") hoặc **Vẫn còn** (`REJECTED`). Báo chờ quá 5 phút tô đỏ; admin thấy báo của mọi chi nhánh để xử lý thay. |
 | **UC17** | Giao món tại trạm 2 | Nhân viên trạm 2 | `order-service` | Khách đọc mã, đối chiếu biển số, `READY → COMPLETED`. |
@@ -449,7 +449,7 @@ erDiagram
 | `total_amount` | `INTEGER` | `DEFAULT 0` | Tổng thanh toán (VND) |
 | `coupon_code` | `VARCHAR(30)` | `NULL` | Mã giảm giá đã áp dụng |
 | `prep_minutes` | `INTEGER` | `DEFAULT 0, NOT NULL` | Số phút làm cả đơn = món lâu nhất + 1 phút cho mỗi 2 phần thêm |
-| `estimated_ready_at` | `TIMESTAMPTZ` | `NULL` | Giờ xong dự kiến; tính lại cho cả hàng đợi bếp mỗi khi hàng đợi thay đổi |
+| `estimated_ready_at` | `TIMESTAMPTZ` | `NULL` | Giờ hẹn xong; chỉ được đặt khi bếp bấm "Bắt đầu làm" (= giờ bắt đầu + `prep_minutes`), trước đó là `NULL` |
 | `arrived_at` | `TIMESTAMPTZ` | `NULL` | Cách làm cũ, đơn mới không dùng |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm đặt đơn |
 | `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm cập nhật cuối |

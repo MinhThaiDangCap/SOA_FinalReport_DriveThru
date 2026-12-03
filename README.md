@@ -79,8 +79,9 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 - Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn). Mỗi cửa hàng có số đơn bếp làm được cùng lúc (`kitchen_capacity`, sửa trong trang Cửa hàng).
 - Thời gian làm 1 đơn = món lâu nhất + 1 phút cho mỗi 2 phần thêm.
 - **Thứ tự bếp làm:** đơn đang làm → đơn đã chờ quá 10 phút (ai vào trước làm trước, để đơn lâu không bị chen mãi) → còn lại **đơn làm nhanh trước**. Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình giảm.
-- **Giờ xong dự kiến:** xếp lần lượt các đơn theo thứ tự trên vào `kitchen_capacity` chỗ của bếp, đơn nào cũng lấy chỗ trống sớm nhất. Tính lại mỗi khi hàng đợi thay đổi. Nhiều đơn vào bếp cùng lúc (giờ trưa) được khóa theo chi nhánh (`pg_advisory_xact_lock`) nên không đơn nào bị tính sai.
-- Khách thấy "Dự kiến xong lúc …" ở trang đơn; màn hình bếp tô đỏ đơn trễ hẹn. Code: `services/order-service/app/estimate.py`.
+- **Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm":** giờ bắt đầu + số phút của đơn. Đơn đã trả tiền mà bếp chưa làm thì chưa có giờ hẹn, khách thấy "Đã thanh toán, đơn đang chờ bếp" (bếp tự chọn đơn để làm nên đoán trước giờ xong dễ sai).
+- Khách thấy "Dự kiến xong lúc …" ở trang đơn từ lúc bếp bắt đầu làm; màn hình bếp tô đỏ đơn trễ hẹn.
+- Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu): xếp lần lượt các đơn trong bếp vào `kitchen_capacity` chỗ, đơn nào cũng lấy chỗ trống sớm nhất. Code: `services/order-service/app/estimate.py`.
 
 ---
 
@@ -367,4 +368,4 @@ Tiền chỉ thu ở trạm 1, khi khách đã có mặt, rồi đơn mới vào
 Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" khách mới được mời ra trạm 2, nên trạm 2 lúc nào cũng giao được ngay.
 
 **Bếp làm đơn theo thứ tự nào?**
-Đơn làm nhanh trước để giảm thời gian chờ trung bình; đơn đã chờ quá 10 phút được đẩy lên đầu để không bị chen mãi. Giờ dự kiến của mọi đơn được tính lại theo đúng thứ tự này.
+Đơn làm nhanh trước để giảm thời gian chờ trung bình; đơn đã chờ quá 10 phút được đẩy lên đầu để không bị chen mãi. Giờ hẹn xong của một đơn chỉ được đặt khi bếp bấm "Bắt đầu làm".

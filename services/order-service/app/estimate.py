@@ -13,8 +13,12 @@ Thứ tự bếp làm (chỉ các đơn ĐÃ TRẢ TIỀN ở trạm 1, tức kh
 3. Còn lại: đơn làm NHANH trước (ít phút hơn), bằng nhau thì ai vào trước làm trước.
    Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình của khách giảm.
 
-Giờ xong dự kiến: xếp lần lượt các đơn theo thứ tự trên vào kitchen_capacity "chỗ" của bếp,
-đơn nào cũng lấy chỗ trống sớm nhất. Tính lại mỗi khi hàng đợi thay đổi.
+Giờ hẹn xong của một đơn CHỈ có khi bếp bấm "Bắt đầu làm": giờ bắt đầu + số phút của đơn.
+Đơn đã trả tiền nhưng bếp chưa làm thì chưa có giờ hẹn (khách thấy "đang chờ tới lượt"),
+vì bếp tự chọn đơn để làm nên đoán trước giờ xong sẽ dễ sai và làm khách hiểu lầm.
+
+Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) vẫn được ước lượng bằng cách
+xếp lần lượt các đơn vào kitchen_capacity "chỗ" của bếp, đơn nào cũng lấy chỗ trống sớm nhất.
 """
 
 import heapq
@@ -130,21 +134,21 @@ def kitchen_orders(db: Session, station_id: int) -> list[Order]:
 
 
 def recompute_station(db: Session, station_id: int, capacity: int) -> list[Order]:
-    """Tính lại giờ xong dự kiến của mọi đơn đang chờ bếp ở chi nhánh. Không commit.
+    """Trả về hàng đợi bếp của chi nhánh theo thứ tự ưu tiên. Không commit.
 
-    Đơn đang làm giữ giờ đã đặt lúc bếp bắt đầu làm. Trả về hàng đợi theo thứ tự ưu tiên.
+    Đơn bếp chưa bắt đầu làm không có giờ hẹn xong (xóa giờ cũ nếu database còn giữ);
+    đơn đang làm giữ giờ đã đặt lúc bếp bấm "Bắt đầu làm".
     """
     now = now_utc()
     orders = kitchen_orders(db, station_id)
-    finish, _ = schedule(orders, capacity, now)
     for o in orders:
-        if o.id in finish:
-            o.estimated_ready_at = now + timedelta(minutes=math.ceil(finish[o.id]))
+        if o.status == OrderStatus.CONFIRMED.value and o.estimated_ready_at is not None:
+            o.estimated_ready_at = None
     return kitchen_order(orders, now)
 
 
 def start_preparing(order: Order) -> None:
-    """Bếp bắt đầu làm: xong sau đúng số phút của đơn."""
+    """Bếp bấm "Bắt đầu làm": lúc này mới có giờ hẹn xong = bây giờ + số phút của đơn."""
     order.estimated_ready_at = now_utc() + timedelta(minutes=_prep(order))
 
 

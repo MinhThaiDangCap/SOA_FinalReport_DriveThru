@@ -144,7 +144,8 @@ def test_check_in_cash_then_paid_goes_to_kitchen(client):
     done = paid(client, oid, "CASH")
     assert done.status_code == 200 and done.json()["status"] == "CONFIRMED"
     order = client.get(f"/api/orders/{oid}", headers=CUSTOMER).json()
-    assert order["confirmed_at"] is not None and order["estimated_ready_at"] is not None
+    assert order["confirmed_at"] is not None
+    assert order["estimated_ready_at"] is None     # chưa có giờ hẹn tới khi bếp bắt đầu làm
     assert order["history"][-1]["note"] == "Đã thanh toán tiền mặt, đơn vào bếp"
 
 
@@ -306,10 +307,8 @@ def test_kitchen_queue_short_orders_first(client):
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [short, mid, long_]
 
-    # Giờ dự kiến theo đúng thứ tự: bếp làm 2 đơn cùng lúc
-    eta = {o["id"]: minutes_from_now(o["estimated_ready_at"]) for o in queue}
-    assert 1.9 < eta[short] <= 2 and 4.9 < eta[mid] <= 5
-    assert 8.9 < eta[long_] <= 9                              # chờ chỗ trống sau đơn 2' rồi làm 7'
+    # Bếp chưa bấm "Bắt đầu làm" thì chưa đơn nào có giờ hẹn xong
+    assert all(o["estimated_ready_at"] is None for o in queue)
 
 
 def test_long_waiting_order_is_pushed_to_front(client):
@@ -330,10 +329,13 @@ def test_preparing_order_keeps_slot_and_resets_estimate(client):
     first = in_kitchen(client)
     second = in_kitchen(client)
     r = set_status(client, second, "PREPARING", KITCHEN1)
-    # bếp bắt đầu làm đơn này: xong sau đúng 5 phút
+    # bếp bắt đầu làm đơn này: lúc này mới có giờ hẹn, xong sau đúng 5 phút
     assert 4.9 < minutes_from_now(r.json()["estimated_ready_at"]) <= 5
     queue = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
     assert [o["id"] for o in queue] == [second, first]        # đơn đang làm đứng đầu
+    assert queue[1]["estimated_ready_at"] is None             # đơn chưa làm vẫn chưa có giờ hẹn
+    customer_view = client.get(f"/api/orders/{second}", headers=CUSTOMER).json()
+    assert customer_view["estimated_ready_at"] == r.json()["estimated_ready_at"]
 
 
 def test_order_prep_minutes_formula():

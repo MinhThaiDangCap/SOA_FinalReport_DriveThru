@@ -138,7 +138,8 @@ function Ticket({ order, stationName, flash, busy, onAction, onTimeline }) {
   const arrived = hasArrived(order)
   const carWait = order.arrived_at ? minutesSince(order.arrived_at) : null
   // Giờ xong đã hứa với khách: chỉ còn ý nghĩa khi bếp chưa làm xong
-  const showEstimate = order.estimated_ready_at && ['CONFIRMED', 'PREPARING'].includes(order.status)
+  // Giờ hẹn xong chỉ có khi bếp đã bấm "Bắt đầu làm"
+  const showEstimate = order.estimated_ready_at && order.status === 'PREPARING'
   const overdue = showEstimate && minutesUntil(order.estimated_ready_at) <= 0
 
   return (
