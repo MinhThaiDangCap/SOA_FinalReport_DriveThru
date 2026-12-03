@@ -3,6 +3,10 @@ import client from './client.js'
 // ----- Thống kê -----
 export const getOrderStats = () => client.get('/orders/stats').then((r) => r.data)
 
+/** Đơn bếp nhận làm trễ (mod: cửa hàng mình, admin: mọi cửa hàng hoặc station_id). */
+export const getLateStarts = (params) =>
+  client.get('/orders/reports/late-starts', { params }).then((r) => r.data)
+
 // ----- Nhân viên -----
 export const getStaff = () => client.get('/auth/staff').then((r) => r.data)
 export const createStaff = (body) => client.post('/auth/staff', body).then((r) => r.data)

@@ -199,3 +199,49 @@ class CouponCheckOut(BaseModel):
     code: str
     discount_amount: int
     total_amount: int
+
+# ---------- Báo cáo đơn bếp nhận làm trễ (mod / admin) ----------
+class LateStartRow(BaseModel):
+    order_id: int
+    station_id: int
+    pickup_code: str | None
+    license_plate: str
+    items: list[str]                     # "2 × Gà rán"
+    payment_method: str | None
+    total_amount: int
+    status: str
+    prep_minutes: int                    # số phút bếp cần làm cả đơn
+    confirmed_at: datetime               # đã trả tiền, đơn vào bếp
+    started_at: datetime | None          # bếp bấm "Bắt đầu làm" (None: vẫn đang chờ)
+    started_by: int | None               # tài khoản bấm (auth_db.users.id)
+    wait_minutes: int                    # chờ bếp nhận bao lâu (đơn chưa nhận: tính tới bây giờ)
+    estimated_ready_at: datetime | None  # giờ hẹn xong đã báo khách
+    ready_at: datetime | None            # bếp bấm "Món đã xong"
+    completed_at: datetime | None        # trạm 2 giao xong
+    finished_late: bool | None           # xong sau giờ hẹn (None: chưa xong)
+    still_waiting: bool                  # bếp vẫn chưa nhận làm
+
+
+class LateStartStation(BaseModel):
+    """Số liệu tổng của một cửa hàng (admin chỉ thấy phần này, không thấy từng đơn)."""
+    station_id: int
+    kitchen_orders: int
+    late_orders: int
+    waiting_late_now: int
+    late_rate: float
+    avg_wait_minutes: float
+    max_wait_minutes: int
+
+
+class LateStartReport(BaseModel):
+    date_from: date
+    date_to: date
+    threshold_minutes: int               # chờ từ bấy nhiêu phút trở lên là trễ
+    kitchen_orders: int                  # số đơn vào bếp trong khoảng ngày
+    late_orders: int                     # số đơn bị nhận làm trễ (kể cả đang chờ)
+    waiting_late_now: int                # đơn đang chờ quá ngưỡng ngay lúc này
+    late_rate: float                     # late_orders / kitchen_orders (0..1)
+    avg_wait_minutes: float              # thời gian chờ bếp nhận trung bình (đơn đã nhận)
+    max_wait_minutes: int
+    stations: list[LateStartStation] = []  # tổng theo từng cửa hàng
+    rows: list[LateStartRow]             # chỉ các đơn trễ, chờ lâu nhất trước (admin: luôn rỗng)

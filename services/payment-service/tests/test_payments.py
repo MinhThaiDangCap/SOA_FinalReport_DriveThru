@@ -239,7 +239,7 @@ def test_cash_confirm_is_idempotent(ctx, monkeypatch):
     client, _ = ctx
     monkeypatch.setattr(order_client, "get_order",
                         lambda oid: (200, dict(ORDER, payment_method="CASH", status="READY")))
-    staff = auth(uid=20, role="ADMIN")
+    staff = auth(uid=20, role="STAFF", station=1)
     first = client.post("/api/payments/cash/confirm", json={"order_id": 7}, headers=staff)
     again = client.post("/api/payments/cash/confirm", json={"order_id": 7}, headers=staff)
     assert first.status_code == again.status_code == 200
@@ -267,7 +267,7 @@ def test_cannot_pay_before_station1(ctx, monkeypatch):
     assert r.status_code == 409 and "trạm 1" in r.json()["detail"]
     monkeypatch.setattr(order_client, "get_order",
                         lambda oid: (200, dict(ORDER, payment_method="CASH", status="HOLD")))
-    r = client.post("/api/payments/cash/confirm", json={"order_id": 7}, headers=auth(uid=20, role="ADMIN"))
+    r = client.post("/api/payments/cash/confirm", json={"order_id": 7}, headers=auth(uid=20, role="STAFF", station=1))
     assert r.status_code == 409
 
 
@@ -280,3 +280,12 @@ def test_manager_collects_cash_only_at_own_station(ctx, monkeypatch):
     r = client.post("/api/payments/cash/confirm", json={"order_id": 7},
                     headers=auth(uid=31, role="MANAGER", station=1))
     assert r.status_code == 200 and calls["paid"] == [(7, "CASH7")]
+
+
+def test_admin_cannot_collect_cash(ctx, monkeypatch):
+    """Admin chỉ xem số liệu tổng, không thao tác đơn ở trạm 1."""
+    client, _ = ctx
+    monkeypatch.setattr(order_client, "get_order",
+                        lambda oid: (200, dict(ORDER, payment_method="CASH", status="AWAITING_PAYMENT")))
+    r = client.post("/api/payments/cash/confirm", json={"order_id": 7}, headers=auth(uid=1, role="ADMIN"))
+    assert r.status_code == 403

@@ -14,7 +14,7 @@ Mô hình vận hành **2 trạm**: khách đặt trước trên web (chưa tr�
 3. **Bếp (`KITCHEN`)**: Gửi báo hết món cho quản lý cửa hàng (bếp biết nguyên liệu nhưng **không tự tắt món** trên menu), làm món theo hàng đợi ưu tiên, in phiếu dán lên túi, báo món đã xong.
 4. **Nhân viên trạm 2 (`DELIVERY`)**: Nghe mã khách đọc, đối chiếu biển số, giao món. Tài khoản riêng, chỉ thấy màn hình trạm 2; không nhận đơn, thu tiền hay hủy đơn (việc của trạm 1), ngược lại trạm 1 không giao món.
 5. **Quản lý cửa hàng (`MANAGER`, mod)**: Quản trị **một** chi nhánh: xem thống kê và đơn của chi nhánh, theo dõi **hành trình từng đơn** từ lúc trạm 1 nhận (check-in) tới lúc trạm 2 giao xong, sửa thông tin cửa hàng (giờ mở cửa, công suất bếp), **duyệt báo hết món của bếp và tắt món** trên menu, **bật / tắt mã giảm giá ở cửa hàng mình**, tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh; làm thay được việc trạm 1, bếp, trạm 2. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không thêm / đóng chi nhánh, không tạo quản lý khác.
-6. **Quản trị viên (`ADMIN`)**: Quản lý **mọi** chi nhánh, thực đơn, **tạo / xóa** mã giảm giá cho cả chuỗi, tài khoản nhân viên trạm / bếp / quản lý cửa hàng, xem thống kê toàn hệ thống; làm thay được việc của bếp và trạm 2 khi cần.
+6. **Quản trị viên (`ADMIN`)**: Quản lý **mọi** chi nhánh, thực đơn, **tạo / xóa** mã giảm giá cho cả chuỗi, tài khoản nhân viên trạm / bếp / quản lý cửa hàng, xem thống kê toàn hệ thống. Admin **chỉ xem số liệu tổng** (thống kê, báo cáo theo cửa hàng), **không** xem hay thao tác từng đơn (trạm 1, bếp, trạm 2, hành trình đơn): API đơn hàng trả `403` với `ADMIN`; việc theo dõi từng đơn là của quản lý cửa hàng.
 7. **ZaloPay Sandbox (hệ thống ngoài)**: Thu tiền online (QR, thẻ ATM, thẻ quốc tế), gửi callback và cho tra cứu trạng thái giao dịch.
 
 Nhân viên trạm, bếp và quản lý cửa hàng **gắn với một chi nhánh** (`station_id` trong JWT) và chỉ thao tác được đơn / món của chi nhánh đó.
@@ -57,6 +57,7 @@ flowchart LR
         UC21["Xem thống kê"]
         UC22["Duyệt báo hết món"]
         UC23["Theo dõi hành trình đơn"]
+        UC24["Xem đơn bếp nhận làm trễ"]
     end
 
     C --> UC2
@@ -88,6 +89,7 @@ flowchart LR
     M --> UC21
     M --> UC22
     M --> UC23
+    M --> UC24
     M --> UC14
     UC16 -. "gửi tới" .-> UC22
     A --> UC18
@@ -95,9 +97,7 @@ flowchart LR
     A --> UC20
     A --> UC21
     A --> UC22
-    A --> UC23
-    A --> UC14
-    A --> UC17
+    A --> UC24
 
     S1 --> UC1
     K --> UC1
@@ -129,7 +129,8 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC17** | Giao món tại trạm 2 | Nhân viên trạm 2 | `order-service` | Khách đọc mã, đối chiếu biển số, `READY → COMPLETED`. |
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service` | Chỉ đơn `COMPLETED`, mỗi đơn 1 lần; 1–2 sao bắt buộc lý do. |
 | **UC18–21** | Quản trị | Admin, Quản lý cửa hàng | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN / MANAGER theo chi nhánh, mã giảm giá, thống kê. Quản lý cửa hàng chỉ thao tác trên chi nhánh của mình. UC20: admin tạo / sửa / xóa mã cho cả chuỗi; quản lý chỉ bật / tắt mã ở cửa hàng mình (`coupon_station_off`). |
-| **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng, Admin | `order-service` | Từ `order_status_history`: đặt trước → trạm 1 nhận → thanh toán vào bếp → bếp bắt đầu → món xong → trạm 2 giao (hoặc hủy), mỗi mốc có giờ, người làm và thời gian chờ giữa 2 mốc. |
+| **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt trước → trạm 1 nhận → thanh toán vào bếp → bếp bắt đầu → món xong → trạm 2 giao (hoặc hủy), mỗi mốc có giờ, người làm và thời gian chờ giữa 2 mốc. |
+| **UC24** | Xem đơn bếp nhận làm trễ | Quản lý cửa hàng, Admin | `order-service` | `GET /api/orders/reports/late-starts`: đơn từ lúc vào bếp (`confirmed_at`) tới lúc bếp bấm "Bắt đầu làm" (lịch sử `PREPARING`) mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Tổng số đơn, số đơn trễ, tỉ lệ, chờ trung bình / lâu nhất; mỗi đơn có giờ vào bếp, giờ nhận và người nhận, giờ hẹn, giờ xong (trễ hẹn hay không), giờ giao. Lấy từ `orders` + `order_status_history`, không cần bảng mới. Admin chỉ nhận số liệu tổng toàn chuỗi và theo từng cửa hàng (`stations`), `rows` luôn rỗng. |
 
 ---
 

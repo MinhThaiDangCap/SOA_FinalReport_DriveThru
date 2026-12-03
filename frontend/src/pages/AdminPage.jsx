@@ -4,6 +4,7 @@ import { errorMessage } from '../api/client.js'
 import { getAllStations, getSoldOutReports, getStations } from '../api/menu.js'
 import AvailabilityPanel from '../components/AvailabilityPanel.jsx'
 import CouponsTab from '../components/admin/CouponsTab.jsx'
+import LateOrdersTab from '../components/admin/LateOrdersTab.jsx'
 import Icon from '../components/Icon.jsx'
 import MenuTab from '../components/admin/MenuTab.jsx'
 import OverviewTab from '../components/admin/OverviewTab.jsx'
@@ -18,7 +19,8 @@ import { useAuth } from '../context/AuthContext.jsx'
 // (backend cũng chặn các việc này). Bếp báo hết món, mod duyệt và tắt món ở tab "Báo hết món".
 const TABS = [
   { key: 'overview', label: 'Tổng quan' },
-  { key: 'orders', label: 'Đơn hàng' },
+  { key: 'orders', label: 'Đơn hàng', managerOnly: true }, // admin chỉ xem số liệu tổng
+  { key: 'late', label: 'Đơn nhận trễ' },
   { key: 'stations', label: 'Cửa hàng' },
   { key: 'menu', label: 'Thực đơn', adminOnly: true },
   { key: 'soldout', label: 'Báo hết món' },
@@ -63,7 +65,7 @@ export default function AdminPage() {
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
   const ownStation = isManager ? user.station_id : null
-  const tabs = TABS.filter((t) => !(isManager && t.adminOnly))
+  const tabs = TABS.filter((t) => (isManager ? !t.adminOnly : !t.managerOnly))
   const [tab, setTab] = useState('overview')
   const [stations, setStations] = useState(null)
   const [error, setError] = useState('')
@@ -176,7 +178,8 @@ export default function AdminPage() {
       )}
 
       {tab === 'overview' && <OverviewTab stations={stations} />}
-      {tab === 'orders' && <OrderBoard stationId={ownStation || undefined} stationNames={names} />}
+      {tab === 'orders' && isManager && <OrderBoard stationId={ownStation || undefined} stationNames={names} />}
+      {tab === 'late' && <LateOrdersTab stations={stations} ownStation={ownStation} />}
       {tab === 'stations' && <StationsTab stations={stations} onChanged={loadStations} isManager={isManager} />}
       {tab === 'menu' && <MenuTab />}
       {tab === 'soldout' && (ownStation || soldStation) && (
