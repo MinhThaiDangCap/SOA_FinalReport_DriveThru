@@ -41,6 +41,7 @@ export default function StationTwo() {
   function findByCode(e) {
     e.preventDefault()
     setNotice('')
+    setDone('')
     const found = (orders || []).find((o) => o.pickup_code === code.trim())
     if (found) setPicked(found)
     else setNotice(`Không có đơn đã xong mang mã ${code.trim()}. Món có thể chưa xong hoặc khách đọc nhầm mã.`)
