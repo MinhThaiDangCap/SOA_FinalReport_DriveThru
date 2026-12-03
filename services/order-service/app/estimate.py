@@ -2,8 +2,8 @@
 
 Cách tính (cố ý giữ đơn giản, không tự học từ dữ liệu cũ):
 - Mỗi món có số phút làm cố định (prep_minutes, admin đặt bên menu-service).
-- Thời gian làm 1 đơn = món lâu nhất + 1 phút cho mỗi 2 phần thêm
-  (các món trong đơn được làm song song, càng nhiều phần càng lâu hơn chút).
+- Thời gian làm 1 đơn = thời gian của món lâu nhất trong đơn
+  (các món trong đơn được làm song song, ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 phút).
 - Bếp mỗi chi nhánh làm được kitchen_capacity đơn cùng lúc.
 
 Thứ tự bếp làm (chỉ các đơn ĐÃ TRẢ TIỀN ở trạm 1, tức khách đang chờ ở bãi):
@@ -49,12 +49,11 @@ def _aware(dt: datetime) -> datetime:
 
 
 def order_prep_minutes(items: list[tuple[int, int]]) -> int:
-    """items: [(prep_minutes của món, số lượng)]. Trả về số phút làm cả đơn."""
-    if not items:
-        return 0
-    longest = max(prep for prep, _ in items)
-    total_qty = sum(qty for _, qty in items)
-    return longest + (total_qty - 1) // 2
+    """items: [(prep_minutes của món, số lượng)]. Số phút làm cả đơn = món lâu nhất.
+
+    Các món được làm song song nên số lượng không cộng thêm thời gian.
+    """
+    return max((prep for prep, _ in items), default=0)
 
 
 def _prep(order: Order) -> int:

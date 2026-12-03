@@ -77,7 +77,7 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 
 **Ước lượng giờ xong đơn:**
 - Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn). Mỗi cửa hàng có số đơn bếp làm được cùng lúc (`kitchen_capacity`, sửa trong trang Cửa hàng).
-- Thời gian làm 1 đơn = món lâu nhất + 1 phút cho mỗi 2 phần thêm.
+- Thời gian làm 1 đơn = thời gian của **món lâu nhất** trong đơn (các món làm song song; ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 phút).
 - **Thứ tự bếp làm:** đơn đang làm → đơn đã chờ quá 10 phút (ai vào trước làm trước, để đơn lâu không bị chen mãi) → còn lại **đơn làm nhanh trước**. Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình giảm.
 - **Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm":** giờ bắt đầu + số phút của đơn. Đơn đã trả tiền mà bếp chưa làm thì chưa có giờ hẹn, khách thấy "Đã thanh toán, đơn đang chờ bếp" (bếp tự chọn đơn để làm nên đoán trước giờ xong dễ sai).
 - Khách thấy "Dự kiến xong lúc …" ở trang đơn từ lúc bếp bắt đầu làm; màn hình bếp tô đỏ đơn trễ hẹn.

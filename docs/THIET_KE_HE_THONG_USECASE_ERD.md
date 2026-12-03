@@ -449,7 +449,7 @@ erDiagram
 | `discount_amount` | `INTEGER` | `DEFAULT 0` | Số tiền giảm giá (VND) |
 | `total_amount` | `INTEGER` | `DEFAULT 0` | Tổng thanh toán (VND) |
 | `coupon_code` | `VARCHAR(30)` | `NULL` | Mã giảm giá đã áp dụng |
-| `prep_minutes` | `INTEGER` | `DEFAULT 0, NOT NULL` | Số phút làm cả đơn = món lâu nhất + 1 phút cho mỗi 2 phần thêm |
+| `prep_minutes` | `INTEGER` | `DEFAULT 0, NOT NULL` | Số phút làm cả đơn = thời gian của món lâu nhất trong đơn |
 | `estimated_ready_at` | `TIMESTAMPTZ` | `NULL` | Giờ hẹn xong; chỉ được đặt khi bếp bấm "Bắt đầu làm" (= giờ bắt đầu + `prep_minutes`), trước đó là `NULL` |
 | `arrived_at` | `TIMESTAMPTZ` | `NULL` | Cách làm cũ, đơn mới không dùng |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm đặt đơn |
