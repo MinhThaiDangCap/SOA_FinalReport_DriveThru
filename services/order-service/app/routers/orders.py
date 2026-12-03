@@ -146,7 +146,7 @@ def create_order(
         lines.append((item_id, m, qty))
 
     # 3. Mã giảm giá
-    discount, coupon_code = apply_coupon(db, payload.coupon_code, subtotal)
+    discount, coupon_code = apply_coupon(db, payload.coupon_code, subtotal, payload.station_id)
 
     # 4. Giờ hẹn tới trạm 1 và hạn giữ đơn
     now = datetime.now(timezone.utc)

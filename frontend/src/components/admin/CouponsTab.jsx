@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { createCoupon, getCoupons, updateCoupon } from '../../api/admin.js'
+import { createCoupon, deleteCoupon, getCoupons, setCouponAtStation, updateCoupon } from '../../api/admin.js'
 import { errorMessage } from '../../api/client.js'
 import { formatPrice } from '../../format.js'
 
@@ -13,7 +13,13 @@ function formatDate(d) {
   return `${day}/${m}/${y}`
 }
 
-export default function CouponsTab() {
+/**
+ * Admin: tạo, xóa, bật tắt mã cho cả chuỗi và xem cửa hàng nào đã tắt mã.
+ * Mod (ownStation): chỉ bật / tắt mã ở cửa hàng của mình.
+ */
+export default function CouponsTab({ stations = [], ownStation = null }) {
+  const isManager = !!ownStation
+  const stationName = Object.fromEntries(stations.map((st) => [st.id, st.name]))
   const [coupons, setCoupons] = useState(null)
   const [form, setForm] = useState(EMPTY)
   const [showForm, setShowForm] = useState(false)
@@ -56,6 +62,28 @@ export default function CouponsTab() {
     }
   }
 
+  async function remove(c) {
+    if (!window.confirm(`Xóa mã ${c.code}? Đơn cũ đã dùng mã vẫn giữ nguyên số tiền giảm.`)) return
+    setError('')
+    try {
+      await deleteCoupon(c.id)
+      load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  async function toggleHere(c) {
+    const enabled = c.disabled_station_ids.includes(ownStation)
+    setError('')
+    try {
+      await setCouponAtStation(c.id, ownStation, enabled)
+      load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
   const now = today()
   const stateOf = (c) => {
     if (!c.is_active) return ['Đã tắt', 'status-cancelled']
@@ -67,8 +95,12 @@ export default function CouponsTab() {
   return (
     <div>
       <div className="panel-toolbar">
-        <p className="panel-hint">Khách nhập mã ở bước đặt đơn. Mã không đổi được sau khi tạo vì đơn cũ đã lưu mã này.</p>
-        {!showForm && (
+        <p className="panel-hint">
+          {isManager
+            ? 'Mã giảm giá do admin tạo cho cả chuỗi. Bạn bật / tắt được mã ở cửa hàng của mình (ví dụ tắt khi cửa hàng đang quá tải).'
+            : 'Khách chọn mã ở bước đặt đơn. Mã không đổi được sau khi tạo vì đơn cũ đã lưu mã này. Quản lý từng cửa hàng có thể tắt mã ở cửa hàng của họ.'}
+        </p>
+        {!showForm && !isManager && (
           <button type="button" className="btn btn-small" onClick={() => setShowForm(true)}>+ Tạo mã</button>
         )}
       </div>
@@ -129,24 +161,51 @@ export default function CouponsTab() {
                 <th>Mã</th>
                 <th>Giảm</th>
                 <th>Hiệu lực</th>
-                <th>Trạng thái</th>
+                <th>{isManager ? 'Toàn chuỗi' : 'Trạng thái'}</th>
+                <th>{isManager ? 'Tại cửa hàng bạn' : 'Cửa hàng đã tắt'}</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {coupons.map((c) => {
                 const [label, cls] = stateOf(c)
+                const offHere = isManager && c.disabled_station_ids.includes(ownStation)
                 return (
                   <tr key={c.id}>
                     <td><strong>{c.code}</strong></td>
                     <td>{c.discount_type === 'PERCENT' ? `${c.discount_value}%` : formatPrice(c.discount_value)}</td>
                     <td>{formatDate(c.valid_from)} – {formatDate(c.valid_to)}</td>
                     <td><span className={`status-pill ${cls}`}>{label}</span></td>
-                    <td>
-                      <button type="button" className="btn btn-ghost btn-small" onClick={() => toggle(c)}>
-                        {c.is_active ? 'Tắt' : 'Bật'}
-                      </button>
-                    </td>
+                    {isManager ? (
+                      <>
+                        <td>
+                          <span className={`status-pill ${offHere ? 'status-cancelled' : 'status-completed'}`}>
+                            {offHere ? 'Đã tắt' : 'Đang bật'}
+                          </span>
+                        </td>
+                        <td>
+                          <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleHere(c)}>
+                            {offHere ? 'Bật ở cửa hàng' : 'Tắt ở cửa hàng'}
+                          </button>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td>
+                          {c.disabled_station_ids.length === 0
+                            ? <span className="muted">–</span>
+                            : c.disabled_station_ids.map((id) => stationName[id] || `#${id}`).join(', ')}
+                        </td>
+                        <td className="row-actions">
+                          <button type="button" className="btn btn-ghost btn-small" onClick={() => toggle(c)}>
+                            {c.is_active ? 'Tắt' : 'Bật'}
+                          </button>
+                          <button type="button" className="btn btn-ghost btn-small btn-danger-text" onClick={() => remove(c)}>
+                            Xóa
+                          </button>
+                        </td>
+                      </>
+                    )}
                   </tr>
                 )
               })}

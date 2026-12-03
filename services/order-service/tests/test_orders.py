@@ -430,3 +430,48 @@ def test_manager_runs_own_station_and_sees_only_its_stats(client):
     # Mã giảm giá là việc của cả chuỗi: mod không tạo được
     body = {"code": "MOD10", "discount_type": "PERCENT", "discount_value": 10}
     assert client.post("/api/orders/coupons", json=body, headers=mod1).status_code == 403
+
+
+# ---------- Mã giảm giá: admin tạo / xóa, mod bật tắt ở cửa hàng mình ----------
+def test_manager_toggles_coupon_only_at_own_station(client):
+    from datetime import date, timedelta
+
+    admin, mod1, mod2 = auth(1, "ADMIN"), auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
+    today = date.today()
+    coupon = client.post("/api/orders/coupons", headers=admin, json={
+        "code": "GIAM10", "discount_type": "PERCENT", "discount_value": 10,
+        "valid_from": str(today), "valid_to": str(today + timedelta(days=3))}).json()
+    assert coupon["disabled_station_ids"] == []
+    url = f"/api/orders/coupons/{coupon['id']}/stations/1"
+
+    # Mod xem được danh sách mã nhưng không sửa hay xóa mã
+    assert [c["code"] for c in client.get("/api/orders/coupons", headers=mod1).json()] == ["GIAM10"]
+    assert client.patch(f"/api/orders/coupons/{coupon['id']}", json={"is_active": False},
+                        headers=mod1).status_code == 403
+    assert client.delete(f"/api/orders/coupons/{coupon['id']}", headers=mod1).status_code == 403
+    # Nhân viên, bếp, mod chi nhánh khác không tắt được mã ở chi nhánh 1
+    for who in (STAFF1, KITCHEN1, mod2, CUSTOMER):
+        assert client.put(url, json={"enabled": False}, headers=who).status_code == 403
+
+    r = client.put(url, json={"enabled": False}, headers=mod1)
+    assert r.status_code == 200 and r.json()["disabled_station_ids"] == [1]
+    assert client.put(url, json={"enabled": False}, headers=mod1).json()["disabled_station_ids"] == [1]
+
+    # Chi nhánh 1 không dùng được mã, chi nhánh 2 vẫn dùng được
+    params = {"subtotal": 100000}
+    assert client.get("/api/orders/coupons/available", params={**params, "station_id": 1},
+                      headers=CUSTOMER).json() == []
+    assert [c["code"] for c in client.get("/api/orders/coupons/available",
+            params={**params, "station_id": 2}, headers=CUSTOMER).json()] == ["GIAM10"]
+    assert client.get("/api/orders/coupons/check", params={**params, "code": "giam10", "station_id": 1},
+                      headers=CUSTOMER).status_code == 400
+    r = client.post("/api/orders", json={**BODY, "coupon_code": "GIAM10"}, headers=CUSTOMER)
+    assert r.status_code == 400 and "cửa hàng" in r.json()["detail"]
+    r = client.post("/api/orders", json={**BODY, "station_id": 2, "coupon_code": "GIAM10"}, headers=CUSTOMER)
+    assert r.status_code == 201 and r.json()["discount_amount"] > 0
+
+    # Bật lại; admin xóa mã thì dòng tắt theo cửa hàng cũng bị xóa
+    assert client.put(url, json={"enabled": True}, headers=mod1).json()["disabled_station_ids"] == []
+    client.put(f"/api/orders/coupons/{coupon['id']}/stations/2", json={"enabled": False}, headers=admin)
+    assert client.delete(f"/api/orders/coupons/{coupon['id']}", headers=admin).status_code == 204
+    assert client.get("/api/orders/coupons", headers=admin).json() == []

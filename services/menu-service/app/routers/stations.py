@@ -1,10 +1,12 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from prometheus_client import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Category, MenuItem, Station, StationItemAvailability
+from app.models import Category, MenuItem, SoldOutReport, Station, StationItemAvailability
 from app.schemas import (
     AvailabilityIn,
     AvailabilityOut,
@@ -103,28 +105,13 @@ def get_station_menu(station_id: int, db: Session = Depends(get_db)):
     return StationMenuOut(station=StationOut.model_validate(station), categories=result)
 
 
-# ---------- Bếp: báo còn / hết ----------
-@router.put(
-    "/{station_id}/items/{item_id}/availability", response_model=AvailabilityOut
-)
-def set_availability(
-    station_id: int,
-    item_id: int,
-    payload: AvailabilityIn,
-    db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER", "ADMIN")),
-):
-    """Bếp và mod (quản lý cửa hàng) báo còn / hết món, chỉ ở chi nhánh của mình;
-    admin sửa được mọi chi nhánh. Nhân viên trạm (STAFF) không có quyền này."""
-    if user["role"] in ("KITCHEN", "MANAGER") and user["station_id"] != station_id:
-        raise HTTPException(
-            status_code=403, detail="Bạn chỉ được cập nhật món ở cửa hàng của mình"
-        )
-    _get_station(db, station_id)
-    item = db.get(MenuItem, item_id)
-    if item is None or not item.is_active:
-        raise HTTPException(status_code=404, detail="Không tìm thấy món")
+# ---------- Quản lý cửa hàng (mod) / admin: bật tắt món ----------
+def apply_availability(
+    db: Session, station_id: int, item_id: int, available: bool, user_id: int
+) -> None:
+    """Đổi tình trạng còn / hết của món tại cửa hàng. Không commit.
 
+    Tắt món thì các báo hết món đang chờ của món đó coi như đã duyệt."""
     row = db.scalar(
         select(StationItemAvailability).where(
             StationItemAvailability.station_id == station_id,
@@ -134,11 +121,50 @@ def set_availability(
     if row is None:
         row = StationItemAvailability(station_id=station_id, item_id=item_id)
         db.add(row)
-    row.is_available = payload.available
-    row.updated_by = user["id"]
-    db.commit()
+    row.is_available = available
+    row.updated_by = user_id
+    if not available:
+        pending = db.scalars(
+            select(SoldOutReport).where(
+                SoldOutReport.station_id == station_id,
+                SoldOutReport.item_id == item_id,
+                SoldOutReport.status == "PENDING",
+            )
+        )
+        for report in pending:
+            report.status = "APPROVED"
+            report.resolved_by = user_id
+            report.resolved_at = datetime.now(timezone.utc)
+    AVAILABILITY_CHANGES.labels(available=str(available).lower()).inc()
 
-    AVAILABILITY_CHANGES.labels(available=str(payload.available).lower()).inc()
+
+def get_active_item(db: Session, item_id: int) -> MenuItem:
+    item = db.get(MenuItem, item_id)
+    if item is None or not item.is_active:
+        raise HTTPException(status_code=404, detail="Không tìm thấy món")
+    return item
+
+
+@router.put(
+    "/{station_id}/items/{item_id}/availability", response_model=AvailabilityOut
+)
+def set_availability(
+    station_id: int,
+    item_id: int,
+    payload: AvailabilityIn,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("MANAGER", "ADMIN")),
+):
+    """Chỉ quản lý cửa hàng (mod, chi nhánh của mình) và admin được bật / tắt món.
+    Bếp không tự tắt món mà gửi báo hết món (POST .../sold-out-reports) cho quản lý."""
+    if user["role"] == "MANAGER" and user["station_id"] != station_id:
+        raise HTTPException(
+            status_code=403, detail="Bạn chỉ được cập nhật món ở cửa hàng của mình"
+        )
+    _get_station(db, station_id)
+    get_active_item(db, item_id)
+    apply_availability(db, station_id, item_id, payload.available, user["id"])
+    db.commit()
     return AvailabilityOut(
         station_id=station_id, item_id=item_id, available=payload.available
     )

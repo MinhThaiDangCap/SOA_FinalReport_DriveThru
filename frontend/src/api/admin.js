@@ -14,3 +14,7 @@ export const getCoupons = () => client.get('/orders/coupons').then((r) => r.data
 export const createCoupon = (body) => client.post('/orders/coupons', body).then((r) => r.data)
 export const updateCoupon = (id, body) =>
   client.patch(`/orders/coupons/${id}`, body).then((r) => r.data)
+export const deleteCoupon = (id) => client.delete(`/orders/coupons/${id}`)
+/** Mod / admin bật tắt mã ở một cửa hàng. */
+export const setCouponAtStation = (id, stationId, enabled) =>
+  client.put(`/orders/coupons/${id}/stations/${stationId}`, { enabled }).then((r) => r.data)

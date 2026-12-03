@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 
 from app import config, models  # noqa: F401
 from app.database import Base, SessionLocal, engine
-from app.routers import catalog, internal, stations
+from app.routers import catalog, internal, sold_out, stations
 from app.seed import fill_prep_minutes, rename_old_brand, retire_sample_stations, seed_if_empty
 
 
@@ -53,6 +53,7 @@ app = FastAPI(
 Instrumentator().instrument(app).expose(app)
 
 app.include_router(stations.router)
+app.include_router(sold_out.router)
 app.include_router(catalog.router)
 app.include_router(internal.router)
 

@@ -8,15 +8,18 @@ Chạy sau khi `docker compose up -d --build` (chỉ cần Python 3, không cầ
 Script đi hết một vòng nghiệp vụ như người dùng thật và dừng ở bước đầu tiên bị sai:
 đăng nhập 6 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
 -> bếp làm món (đơn nhanh trước) -> trạm 2 giao món -> khách đánh giá
--> trạm 1 nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal).
+-> trạm 1 nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal)
+-> quản lý cửa hàng: duyệt báo hết món của bếp, bật tắt mã giảm giá ở cửa hàng mình.
 Dữ liệu tạo ra là đơn và đánh giá thật trong database (tài khoản mẫu, cửa hàng 1).
 """
 
 import argparse
 import json
+import random
 import sys
 import urllib.error
 import urllib.request
+from datetime import date
 
 PASSWORD = "Password123"  # mật khẩu của tài khoản mẫu (auth-service tự tạo)
 
@@ -212,6 +215,39 @@ def main():
     expect(api, "Mod không tạo được nhân viên chi nhánh khác -> 403", "POST", "/api/auth/staff", 403,
            token=manager, body={"email": "nv2@drivethru.vn", "password": PASSWORD,
                                 "full_name": "Nhân Viên Khác", "station_id": 2, "role": "STAFF"})
+
+    print("\n10. Bếp báo hết món, mod duyệt; mod bật tắt mã giảm giá ở cửa hàng mình")
+    menu = expect(api, "Xem menu chi nhánh 1", "GET", "/api/menu/stations/1/menu", 200)
+    item = [i for c in menu["categories"] for i in c["items"] if i["available"]][-1]
+    avail = f"/api/menu/stations/1/items/{item['id']}/availability"
+    expect(api, "Bếp không tự tắt món -> 403", "PUT", avail, 403, token=kitchen, body={"available": False})
+    report = expect(api, f"Bếp báo hết '{item['name']}'", "POST", "/api/menu/stations/1/sold-out-reports",
+                    201, token=kitchen, body={"item_id": item["id"], "note": "smoke test"})
+    pending = expect(api, "Mod xem báo chờ duyệt", "GET", "/api/menu/sold-out-reports?status=PENDING",
+                     200, token=manager)
+    check("Báo của bếp nằm trong danh sách chờ duyệt", any(r["id"] == report["id"] for r in pending), pending)
+    done = expect(api, "Mod duyệt báo -> tắt món", "POST",
+                  f"/api/menu/sold-out-reports/{report['id']}/resolve", 200, token=manager, body={"approve": True})
+    check("Báo đã chuyển sang APPROVED", done["status"] == "APPROVED", done)
+    menu = expect(api, "Menu sau khi mod duyệt", "GET", "/api/menu/stations/1/menu", 200)
+    off = {i["id"]: i["available"] for c in menu["categories"] for i in c["items"]}
+    check("Khách thấy món đã hết", off[item["id"]] is False, off)
+    expect(api, "Mod bật lại món", "PUT", avail, 200, token=manager, body={"available": True})
+
+    code = f"SMOKE{random.randint(1000, 9999)}"
+    coupon = expect(api, f"Admin tạo mã {code}", "POST", "/api/orders/coupons", 201, token=admin,
+                    body={"code": code, "discount_type": "PERCENT", "discount_value": 5,
+                          "valid_from": str(date.today()), "valid_to": str(date.today())})
+    curl = f"/api/orders/coupons/{coupon['id']}"
+    expect(api, "Mod tắt mã ở chi nhánh 1", "PUT", f"{curl}/stations/1", 200, token=manager,
+           body={"enabled": False})
+    codes = expect(api, "Mã dùng được ở chi nhánh 1", "GET",
+                   "/api/orders/coupons/available?subtotal=100000&station_id=1", 200, token=customer)
+    check("Mã đã tắt không hiện cho khách chi nhánh 1", code not in [c["code"] for c in codes], codes)
+    expect(api, "Mod không tắt mã ở chi nhánh khác -> 403", "PUT", f"{curl}/stations/2", 403,
+           token=manager, body={"enabled": False})
+    expect(api, "Mod không xóa được mã -> 403", "DELETE", curl, 403, token=manager)
+    expect(api, "Admin xóa mã", "DELETE", curl, 204, token=admin)
 
     print(f"\nĐẠT: {passed} bước kiểm tra đều đúng.")
 

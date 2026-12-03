@@ -12,6 +12,16 @@ export const setItemAvailability = (stationId, itemId, available) =>
     .put(`/menu/stations/${stationId}/items/${itemId}/availability`, { available })
     .then((r) => r.data)
 
+// ----- Bếp báo hết món, quản lý cửa hàng duyệt -----
+export const reportSoldOut = (stationId, itemId, note) =>
+  client
+    .post(`/menu/stations/${stationId}/sold-out-reports`, { item_id: itemId, note: note || null })
+    .then((r) => r.data)
+export const getSoldOutReports = (status) =>
+  client.get('/menu/sold-out-reports', { params: { status: status || undefined } }).then((r) => r.data)
+export const resolveSoldOutReport = (reportId, approve) =>
+  client.post(`/menu/sold-out-reports/${reportId}/resolve`, { approve }).then((r) => r.data)
+
 // ----- Admin (dashboard sẽ dùng) -----
 export const getAllStations = () => client.get('/menu/stations/all').then((r) => r.data)
 export const createStation = (body) => client.post('/menu/stations', body).then((r) => r.data)

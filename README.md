@@ -71,8 +71,9 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 - **Đặt trước (HOLD):** khách nhập biển số, số điện thoại, chọn tới trong 15 / 30 / 45 phút. Đơn được giữ tới giờ hẹn + 10 phút; quá hạn thì trạm 1 thấy đơn tô đỏ kèm số điện thoại và **tự quyết định hủy**, hệ thống không tự hủy.
 - **Trạm 1:** khách đọc mã 4 số (không trùng trong ngày tại chi nhánh), nhân viên nhìn camera đối chiếu biển số (không khớp thì xác minh tên / số điện thoại rồi sửa biển số, có ghi lịch sử). Tiền mặt: nhân viên thu rồi bấm "Đã thu". ZaloPay: khách trả trên điện thoại, callback về thì đơn tự vào bếp.
 - **Chỉ thu tiền ở trạm 1** nên đơn chưa vào bếp thì chưa có tiền: hủy không bao giờ phải hoàn tiền. Đã trả tiền thì bếp làm ngay, không hủy được.
-- **Bếp:** báo hết món, làm theo hàng đợi, **in phiếu** (mã, biển số, món; khổ 80mm, không có máy in thì "Lưu dưới dạng PDF") dán lên túi rồi bấm "Món đã xong".
+- **Bếp:** báo hết món cho quản lý cửa hàng (bếp không tự tắt món), làm theo hàng đợi, **in phiếu** (mã, biển số, món; khổ 80mm, không có máy in thì "Lưu dưới dạng PDF") dán lên túi rồi bấm "Món đã xong".
 - **Trạm 2:** khách đọc mã, nhân viên đối chiếu biển số, bấm "Đã giao".
+- **Quản lý cửa hàng (mod):** xem hành trình từng đơn (trạm 1 nhận → thanh toán → bếp làm → món xong → trạm 2 giao, kèm giờ và người làm), duyệt báo hết món của bếp rồi tắt món trên menu, bật / tắt mã giảm giá ở cửa hàng mình. Admin tạo / xóa mã giảm giá cho cả chuỗi.
 
 **Ước lượng giờ xong đơn:**
 - Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn). Mỗi cửa hàng có số đơn bếp làm được cùng lúc (`kitchen_capacity`, sửa trong trang Cửa hàng).
@@ -162,7 +163,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → quản lý cửa hàng chỉ thấy chi nhánh mình → kiểm tra phân quyền và gateway. Cuối cùng in `ĐẠT: 67 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, duyệt báo hết món của bếp, bật tắt mã giảm giá ở cửa hàng mình. Cuối cùng in `ĐẠT: 84 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -197,12 +198,12 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 **Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
 2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)).
-3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 3 phút trở xuống), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món* để bật/tắt món của chi nhánh.
+3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 3 phút trở xuống), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
 4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**.
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
-7. **Admin** (`/admin`): Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), Đơn hàng (3 cột Trạm 1 / Bếp / Trạm 2 của mọi chi nhánh), Cửa hàng, Thực đơn, Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2** **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá, Đánh giá.
-8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): giống admin nhưng chỉ thấy **chi nhánh của mình**: Tổng quan, Đơn hàng, Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), Báo hết món, Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), Đánh giá. Không sửa thực đơn chung, mã giảm giá hay tạo quản lý khác (việc của admin).
+7. **Admin** (`/admin`): Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), Đơn hàng (3 cột Trạm 1 / Bếp / Trạm 2 của mọi chi nhánh), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
+8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): giống admin nhưng chỉ thấy **chi nhánh của mình**: Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
 
 ---
 
@@ -281,8 +282,8 @@ Xem database bằng TablePlus/DBeaver: host `localhost`, port `5433` (đổi t�
 ## 7. Chạy test
 
 Có 2 lớp kiểm thử:
-- **Test API của từng service** (pytest, 92 test: auth 14 · menu 22 · order 27 · payment 17 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
-- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 67 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
+- **Test API của từng service** (pytest, 96 test: auth 14 · menu 25 · order 28 · payment 17 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
+- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 84 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
 
 ```bash
 cd services/payment-service

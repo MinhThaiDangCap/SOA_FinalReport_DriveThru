@@ -65,7 +65,7 @@ export default function CheckoutPage() {
     if (!subtotal) return undefined
     let cancelled = false
     setCouponsState('loading')
-    getAvailableCoupons(subtotal)
+    getAvailableCoupons(subtotal, cart.stationId)
       .then((list) => {
         if (cancelled) return
         setCoupons(list)
@@ -79,7 +79,7 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true
     }
-  }, [subtotal])
+  }, [subtotal, cart.stationId])
 
   const selectedCoupon = coupons.find((c) => c.code === coupon)
   const discount = selectedCoupon ? selectedCoupon.discount_amount : 0

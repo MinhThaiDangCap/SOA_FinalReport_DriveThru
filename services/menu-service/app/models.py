@@ -74,3 +74,26 @@ class StationItemAvailability(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class SoldOutReport(Base):
+    """Bếp báo hết nguyên liệu cho một món; quản lý cửa hàng (mod) duyệt rồi mới tắt món.
+
+    status: PENDING (chờ quản lý xử lý) | APPROVED (đã tắt món) | REJECTED (quản lý thấy vẫn còn).
+    """
+
+    __tablename__ = "sold_out_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    station_id: Mapped[int] = mapped_column(ForeignKey("stations.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("menu_items.id"), index=True)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="PENDING", index=True)
+    reported_by: Mapped[int | None] = mapped_column(nullable=True)  # users.id bên auth_db
+    reported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    resolved_by: Mapped[int | None] = mapped_column(nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    item: Mapped[MenuItem] = relationship()

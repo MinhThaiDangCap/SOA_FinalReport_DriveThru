@@ -54,10 +54,10 @@ def test_invalid_token_is_rejected(client):
     assert resp.status_code == 401
 
 
-# ---------- Bếp báo còn / hết ----------
-def test_kitchen_marks_item_sold_out_at_own_station(client, data):
+# ---------- Quản lý cửa hàng bật / tắt món ----------
+def test_manager_marks_item_sold_out_at_own_station(client, data):
     sid, item_id = data["station"]["id"], data["items"][0]["id"]
-    staff = make_token("KITCHEN", user_id=5, station_id=sid)
+    staff = make_token("MANAGER", user_id=5, station_id=sid)
 
     resp = client.put(availability_url(sid, item_id), json={"available": False}, headers=staff)
     assert resp.status_code == 200
@@ -94,13 +94,106 @@ def test_station_staff_cannot_change_availability(client, data):
     assert resp.status_code == 403
 
 
-def test_kitchen_cannot_change_other_station(client, data):
+def test_kitchen_cannot_toggle_items_itself(client, data):
+    """Bếp chỉ báo hết món cho quản lý, không tự tắt món trên menu."""
     sid, item_id = data["station"]["id"], data["items"][0]["id"]
-    staff_elsewhere = make_token("KITCHEN", station_id=sid + 1)
-    resp = client.put(
-        availability_url(sid, item_id), json={"available": False}, headers=staff_elsewhere
-    )
+    kitchen = make_token("KITCHEN", station_id=sid)
+    resp = client.put(availability_url(sid, item_id), json={"available": False}, headers=kitchen)
     assert resp.status_code == 403
+
+
+def reports_url(station_id: int) -> str:
+    return f"/api/menu/stations/{station_id}/sold-out-reports"
+
+
+def test_kitchen_reports_sold_out_and_manager_approves(client, data):
+    sid, item_id = data["station"]["id"], data["items"][0]["id"]
+    kitchen = make_token("KITCHEN", user_id=5, station_id=sid)
+    mod = make_token("MANAGER", user_id=6, station_id=sid)
+
+    resp = client.post(reports_url(sid), json={"item_id": item_id, "note": " hết bò "}, headers=kitchen)
+    assert resp.status_code == 201
+    report = resp.json()
+    assert report["status"] == "PENDING"
+    assert report["item_name"] == data["items"][0]["name"]
+    assert report["note"] == "hết bò"
+    assert report["reported_by"] == 5
+
+    # Báo lại cùng món khi chưa duyệt: không tạo báo trùng
+    again = client.post(reports_url(sid), json={"item_id": item_id}, headers=kitchen).json()
+    assert again["id"] == report["id"]
+
+    # Chưa duyệt thì khách vẫn đặt được
+    items = client.get(f"/api/menu/stations/{sid}/menu").json()["categories"][0]["items"]
+    assert all(i["available"] for i in items)
+
+    pending = client.get("/api/menu/sold-out-reports?status=PENDING", headers=mod).json()
+    assert [r["id"] for r in pending] == [report["id"]]
+    # Bếp cũng xem được báo của mình
+    assert len(client.get("/api/menu/sold-out-reports", headers=kitchen).json()) == 1
+
+    resp = client.post(
+        f"/api/menu/sold-out-reports/{report['id']}/resolve", json={"approve": True}, headers=mod
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "APPROVED"
+    assert resp.json()["resolved_by"] == 6
+    items = client.get(f"/api/menu/stations/{sid}/menu").json()["categories"][0]["items"]
+    assert {i["id"]: i["available"] for i in items}[item_id] is False
+
+    # Đã xử lý thì không xử lý lại; món đã tắt thì bếp không cần báo nữa
+    assert client.post(
+        f"/api/menu/sold-out-reports/{report['id']}/resolve", json={"approve": False}, headers=mod
+    ).status_code == 409
+    assert client.post(reports_url(sid), json={"item_id": item_id}, headers=kitchen).status_code == 409
+
+
+def test_manager_rejects_report_and_manual_toggle_closes_pending(client, data):
+    sid = data["station"]["id"]
+    a, b = data["items"][0]["id"], data["items"][1]["id"]
+    kitchen = make_token("KITCHEN", station_id=sid)
+    mod = make_token("MANAGER", user_id=6, station_id=sid)
+
+    ra = client.post(reports_url(sid), json={"item_id": a}, headers=kitchen).json()
+    rb = client.post(reports_url(sid), json={"item_id": b}, headers=kitchen).json()
+
+    rejected = client.post(
+        f"/api/menu/sold-out-reports/{ra['id']}/resolve", json={"approve": False}, headers=mod
+    ).json()
+    assert rejected["status"] == "REJECTED"
+    items = client.get(f"/api/menu/stations/{sid}/menu").json()["categories"][0]["items"]
+    assert all(i["available"] for i in items)
+
+    # Quản lý tự tắt món b ở danh sách món: báo đang chờ của b coi như đã duyệt
+    client.put(availability_url(sid, b), json={"available": False}, headers=mod)
+    statuses = {r["id"]: r["status"] for r in client.get("/api/menu/sold-out-reports", headers=mod).json()}
+    assert statuses == {ra["id"]: "REJECTED", rb["id"]: "APPROVED"}
+
+
+def test_sold_out_reports_are_scoped_to_station(client, data):
+    sid, item_id = data["station"]["id"], data["items"][0]["id"]
+    other = client.post(
+        "/api/menu/stations", json={"name": "Thủ Đức", "address": "XLHN"}, headers=ADMIN
+    ).json()
+    kitchen = make_token("KITCHEN", station_id=sid)
+    report = client.post(reports_url(sid), json={"item_id": item_id}, headers=kitchen).json()
+
+    # Bếp không báo hộ chi nhánh khác; nhân viên trạm, khách, quản lý không gửi báo
+    assert client.post(reports_url(other["id"]), json={"item_id": item_id}, headers=kitchen).status_code == 403
+    for who in (make_token("STAFF", station_id=sid), CUSTOMER, make_token("MANAGER", station_id=sid)):
+        assert client.post(reports_url(sid), json={"item_id": item_id}, headers=who).status_code == 403
+    assert client.post(reports_url(sid), json={"item_id": 999}, headers=kitchen).status_code == 404
+
+    # Quản lý chi nhánh khác không thấy, không duyệt được; admin thấy và duyệt được
+    mod_other = make_token("MANAGER", station_id=other["id"])
+    assert client.get("/api/menu/sold-out-reports", headers=mod_other).json() == []
+    assert client.post(
+        f"/api/menu/sold-out-reports/{report['id']}/resolve", json={"approve": True}, headers=mod_other
+    ).status_code == 403
+    assert client.get("/api/menu/sold-out-reports?status=PENDING", headers=ADMIN).json()[0]["id"] == report["id"]
+    assert client.post(
+        f"/api/menu/sold-out-reports/{report['id']}/resolve", json={"approve": True}, headers=ADMIN
+    ).json()["status"] == "APPROVED"
 
 
 def test_customer_cannot_change_availability(client, data):

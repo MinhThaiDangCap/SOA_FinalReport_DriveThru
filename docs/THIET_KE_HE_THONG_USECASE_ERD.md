@@ -11,10 +11,10 @@ Mô hình vận hành **2 trạm**: khách đặt trước trên web (chưa tr�
 ### Các tác nhân (Actors):
 1. **Khách hàng (`CUSTOMER`)**: Đặt món trước, nhận mã, thanh toán tại trạm 1, theo dõi đơn, hủy đơn chưa thanh toán, đánh giá.
 2. **Nhân viên trạm 1 (`STAFF`)**: Tìm đơn theo mã / biển số, đối chiếu biển số qua camera, nhận đơn và thu tiền mặt (hoặc chờ khách trả ZaloPay), sửa biển số sau khi xác minh, hủy đơn quá hạn giữ.
-3. **Bếp (`KITCHEN`)**: Báo hết món (bếp biết nguyên liệu), làm món theo hàng đợi ưu tiên, in phiếu dán lên túi, báo món đã xong.
+3. **Bếp (`KITCHEN`)**: Gửi báo hết món cho quản lý cửa hàng (bếp biết nguyên liệu nhưng **không tự tắt món** trên menu), làm món theo hàng đợi ưu tiên, in phiếu dán lên túi, báo món đã xong.
 4. **Nhân viên trạm 2 (`DELIVERY`)**: Nghe mã khách đọc, đối chiếu biển số, giao món. Tài khoản riêng, chỉ thấy màn hình trạm 2; không nhận đơn, thu tiền hay hủy đơn (việc của trạm 1), ngược lại trạm 1 không giao món.
-5. **Quản lý cửa hàng (`MANAGER`, mod)**: Quản trị **một** chi nhánh: xem thống kê và đơn của chi nhánh, sửa thông tin cửa hàng (giờ mở cửa, công suất bếp), báo hết món, tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh; làm thay được việc trạm 1, bếp, trạm 2. Không sửa thực đơn chung, mã giảm giá, không thêm / đóng chi nhánh, không tạo quản lý khác.
-6. **Quản trị viên (`ADMIN`)**: Quản lý **mọi** chi nhánh, thực đơn, mã giảm giá, tài khoản nhân viên trạm / bếp / quản lý cửa hàng, xem thống kê toàn hệ thống; làm thay được việc của bếp và trạm 2 khi cần.
+5. **Quản lý cửa hàng (`MANAGER`, mod)**: Quản trị **một** chi nhánh: xem thống kê và đơn của chi nhánh, theo dõi **hành trình từng đơn** từ lúc trạm 1 nhận (check-in) tới lúc trạm 2 giao xong, sửa thông tin cửa hàng (giờ mở cửa, công suất bếp), **duyệt báo hết món của bếp và tắt món** trên menu, **bật / tắt mã giảm giá ở cửa hàng mình**, tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh; làm thay được việc trạm 1, bếp, trạm 2. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không thêm / đóng chi nhánh, không tạo quản lý khác.
+6. **Quản trị viên (`ADMIN`)**: Quản lý **mọi** chi nhánh, thực đơn, **tạo / xóa** mã giảm giá cho cả chuỗi, tài khoản nhân viên trạm / bếp / quản lý cửa hàng, xem thống kê toàn hệ thống; làm thay được việc của bếp và trạm 2 khi cần.
 7. **ZaloPay Sandbox (hệ thống ngoài)**: Thu tiền online (QR, thẻ ATM, thẻ quốc tế), gửi callback và cho tra cứu trạng thái giao dịch.
 
 Nhân viên trạm, bếp và quản lý cửa hàng **gắn với một chi nhánh** (`station_id` trong JWT) và chỉ thao tác được đơn / món của chi nhánh đó.
@@ -55,6 +55,8 @@ flowchart LR
         UC19["Quản lý tài khoản nhân viên"]
         UC20["Quản lý mã giảm giá"]
         UC21["Xem thống kê"]
+        UC22["Duyệt báo hết món"]
+        UC23["Theo dõi hành trình đơn"]
     end
 
     C --> UC2
@@ -82,18 +84,25 @@ flowchart LR
 
     M --> UC18
     M --> UC19
+    M --> UC20
     M --> UC21
+    M --> UC22
+    M --> UC23
     M --> UC14
+    UC16 -. "gửi tới" .-> UC22
     A --> UC18
     A --> UC19
     A --> UC20
     A --> UC21
+    A --> UC22
+    A --> UC23
     A --> UC14
     A --> UC17
 
     S1 --> UC1
     K --> UC1
     S2 --> UC1
+    M --> UC1
     A --> UC1
     C --> UC1
 ```
@@ -115,10 +124,12 @@ Ghi chú cách vẽ: tên use case là **mục tiêu của người dùng** (kh�
 | **UC12** | Thu tiền mặt | Nhân viên trạm 1 | `payment-service`, `order-service` | Ghi giao dịch `CASH` rồi báo `order-service` `AWAITING_PAYMENT → CONFIRMED` (vào bếp). Bấm lại vẫn an toàn. |
 | **UC13** | Sửa biển số xe | Khách (khi đơn còn treo), Nhân viên trạm 1 | `order-service` | Biển số không khớp: xác minh tên / 3 số cuối SĐT rồi sửa; ghi lịch sử người sửa. |
 | **UC14–15** | Chế biến món, In phiếu | Bếp | `order-service` | Hàng đợi bếp: đơn đang làm → đơn chờ quá 10 phút → **đơn làm nhanh trước**. In phiếu 80mm (mã, biển số, món) dán lên túi. `CONFIRMED → PREPARING → READY`; giờ dự kiến tính lại cho cả hàng đợi. |
-| **UC16** | Báo hết món | Bếp | `menu-service` | Chỉ ở chi nhánh của mình (nhân viên trạm không có quyền này). |
+| **UC16** | Báo hết món | Bếp | `menu-service` | Bếp gửi báo (`sold_out_reports`, trạng thái `PENDING`) ở chi nhánh của mình; bếp **không** tự bật / tắt món. Báo trùng món đang chờ thì không tạo báo mới. |
+| **UC22** | Duyệt báo hết món | Quản lý cửa hàng, Admin | `menu-service` | Quản lý thấy số báo trên tab, banner và tiếng báo; **Tắt món** (`APPROVED`, khách thấy "Hết món") hoặc **Vẫn còn** (`REJECTED`). Báo chờ quá 5 phút tô đỏ; admin thấy báo của mọi chi nhánh để xử lý thay. |
 | **UC17** | Giao món tại trạm 2 | Nhân viên trạm 2 | `order-service` | Khách đọc mã, đối chiếu biển số, `READY → COMPLETED`. |
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service` | Chỉ đơn `COMPLETED`, mỗi đơn 1 lần; 1–2 sao bắt buộc lý do. |
-| **UC18–21** | Quản trị | Admin, Quản lý cửa hàng | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN / MANAGER theo chi nhánh, mã giảm giá, thống kê. Quản lý cửa hàng chỉ thao tác trên chi nhánh của mình và không dùng UC20 (mã giảm giá). |
+| **UC18–21** | Quản trị | Admin, Quản lý cửa hàng | Tất cả 5 service | Cửa hàng (`kitchen_capacity`), món (`prep_minutes`), tài khoản STAFF / DELIVERY / KITCHEN / MANAGER theo chi nhánh, mã giảm giá, thống kê. Quản lý cửa hàng chỉ thao tác trên chi nhánh của mình. UC20: admin tạo / sửa / xóa mã cho cả chuỗi; quản lý chỉ bật / tắt mã ở cửa hàng mình (`coupon_station_off`). |
+| **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng, Admin | `order-service` | Từ `order_status_history`: đặt trước → trạm 1 nhận → thanh toán vào bếp → bếp bắt đầu → món xong → trạm 2 giao (hoặc hủy), mỗi mốc có giờ, người làm và thời gian chờ giữa 2 mốc. |
 
 ---
 
@@ -205,6 +216,19 @@ erDiagram
     categories ||--o{ menu_items : "chứa"
     stations ||--o{ station_item_availability : "quản lý tồn"
     menu_items ||--o{ station_item_availability : "còn/hết tại trạm"
+    sold_out_reports {
+        int id PK
+        int station_id FK
+        int item_id FK
+        varchar note
+        varchar status "PENDING | APPROVED | REJECTED"
+        int reported_by "Logical -> auth_db.users.id (bếp)"
+        datetime reported_at
+        int resolved_by "Logical -> auth_db.users.id (quản lý)"
+        datetime resolved_at
+    }
+    stations ||--o{ sold_out_reports : "nhận báo"
+    menu_items ||--o{ sold_out_reports : "bị báo hết"
 
     %% ===== 3. ORDER_DB =====
     orders {
@@ -257,6 +281,14 @@ erDiagram
         date valid_to
         boolean is_active
     }
+    coupon_station_off {
+        int id PK
+        int coupon_id FK
+        int station_id "Logical -> menu_db.stations.id"
+        int changed_by "Logical -> auth_db.users.id"
+        datetime changed_at
+    }
+    coupons ||--o{ coupon_station_off : "tắt tại cửa hàng"
     orders ||--|{ order_items : "gồm"
     orders ||--|{ order_status_history : "ghi lịch sử"
 
@@ -307,7 +339,7 @@ erDiagram
 
 ---
 
-## 3. BẢNG QUAN HỆ CHI TIẾT CƠ SỞ DỮ LIỆU (13 BẢNG / 5 DATABASE)
+## 3. BẢNG QUAN HỆ CHI TIẾT CƠ SỞ DỮ LIỆU (15 BẢNG / 5 DATABASE)
 
 ### 3.1. Database `auth_db` (`auth-service`)
 
@@ -379,6 +411,19 @@ erDiagram
 | `updated_by` | `INTEGER` | `NULL` | Tham chiếu logic `auth_db.users.id` |
 | `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm cập nhật |
 
+**Bảng `sold_out_reports`** (bếp báo hết món, quản lý cửa hàng duyệt)
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Khóa chính |
+| `station_id` | `INTEGER` | `FK -> stations(id), INDEX` | Cửa hàng |
+| `item_id` | `INTEGER` | `FK -> menu_items(id), INDEX` | Món bị báo hết |
+| `note` | `VARCHAR(200)` | `NULL` | Ghi chú của bếp (vd. "hết bò") |
+| `status` | `VARCHAR(10)` | `DEFAULT 'PENDING', INDEX` | `PENDING` chờ duyệt, `APPROVED` đã tắt món, `REJECTED` quản lý thấy vẫn còn |
+| `reported_by` | `INTEGER` | `NULL` | Tài khoản bếp gửi báo (`auth_db.users.id`) |
+| `reported_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm báo |
+| `resolved_by` | `INTEGER` | `NULL` | Quản lý / admin xử lý |
+| `resolved_at` | `TIMESTAMPTZ` | `NULL` | Thời điểm xử lý |
+
 ---
 
 ### 3.3. Database `order_db` (`order-service`)
@@ -440,7 +485,16 @@ erDiagram
 | `discount_value` | `INTEGER` | `NOT NULL` | Giá trị giảm (% hoặc VND) |
 | `valid_from` | `DATE` | `NOT NULL` | Ngày bắt đầu hiệu lực |
 | `valid_to` | `DATE` | `NOT NULL` | Ngày hết hạn |
-| `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Đang kích hoạt hay không |
+| `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Admin bật / tắt mã cho cả chuỗi |
+
+**Bảng `coupon_station_off`** (mã bị quản lý tắt ở một cửa hàng; không có dòng = mã dùng được)
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Khóa chính |
+| `coupon_id` | `INTEGER` | `FK -> coupons(id) ON DELETE CASCADE, INDEX` | Mã giảm giá (cặp `coupon_id, station_id` là `UNIQUE`) |
+| `station_id` | `INTEGER` | `INDEX` | Tham chiếu logic `menu_db.stations.id` |
+| `changed_by` | `INTEGER` | `NULL` | Quản lý / admin đã tắt |
+| `changed_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm tắt |
 
 ---
 

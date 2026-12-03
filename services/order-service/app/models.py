@@ -139,4 +139,32 @@ class Coupon(Base):
     discount_value: Mapped[int]
     valid_from: Mapped[date]
     valid_to: Mapped[date]
-    is_active: Mapped[bool] = mapped_column(default=True)
+    is_active: Mapped[bool] = mapped_column(default=True)  # admin tắt cho cả chuỗi
+
+    # Cửa hàng mà quản lý (mod) đã tắt mã này; không có dòng = mã dùng được ở cửa hàng đó
+    station_offs: Mapped[list["CouponStationOff"]] = relationship(
+        back_populates="coupon", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+    @property
+    def disabled_station_ids(self) -> list[int]:
+        return sorted(off.station_id for off in self.station_offs)
+
+
+class CouponStationOff(Base):
+    """Mã giảm giá bị tắt ở một cửa hàng (quản lý cửa hàng bật / tắt, admin tạo / xóa mã)."""
+
+    __tablename__ = "coupon_station_off"
+    __table_args__ = (UniqueConstraint("coupon_id", "station_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    coupon_id: Mapped[int] = mapped_column(
+        ForeignKey("coupons.id", ondelete="CASCADE"), index=True
+    )
+    station_id: Mapped[int] = mapped_column(index=True)  # stations.id bên menu_db
+    changed_by: Mapped[int | None] = mapped_column(nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    coupon: Mapped[Coupon] = relationship(back_populates="station_offs")
