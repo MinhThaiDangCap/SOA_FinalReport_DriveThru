@@ -11,17 +11,103 @@ import { formatDuration, formatTime, minutesUntil } from '../format.js'
 
 const POLL_MS = 5000
 const AGING_MINUTES = 10 // khớp order-service: chờ quá 10 phút thì được đẩy lên đầu
+const FAST_MINUTES = 3 // đơn làm trong 3 phút trở xuống: gợi ý làm chen khi bếp rảnh tay
+const HINT_LIMIT = 3
 
 function minutesSince(iso) {
   const t = new Date(iso).getTime()
   return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((Date.now() - t) / 60000))
 }
 
-/** Lý do đơn đứng ở vị trí này trong hàng bếp. */
-function reason(order) {
-  if (order.status === 'PREPARING') return 'Đang làm'
-  if (minutesSince(order.confirmed_at || order.created_at) >= AGING_MINUTES) return 'Chờ lâu · làm trước'
-  return `Làm khoảng ${order.prep_minutes} phút`
+function waited(order) {
+  return minutesSince(order.confirmed_at || order.created_at)
+}
+
+/** Loại gợi ý của đơn: đang làm / chờ quá lâu / làm nhanh / bình thường. */
+function kind(order) {
+  if (order.status === 'PREPARING') return 'doing'
+  if (waited(order) >= AGING_MINUTES) return 'late'
+  if (order.prep_minutes <= FAST_MINUTES) return 'fast'
+  return 'normal'
+}
+
+const FLAG = {
+  doing: { icon: 'flame', text: () => 'Đang làm' },
+  late: { icon: 'alert', text: (o) => `Chờ ${waited(o)} phút · làm trước` },
+  fast: { icon: 'zap', text: (o) => `Đơn nhanh · khoảng ${o.prep_minutes} phút` },
+  normal: { icon: 'timer', text: (o) => `Làm khoảng ${o.prep_minutes} phút` },
+}
+
+/** Cuộn tới thẻ đơn và nháy viền để bếp thấy ngay. */
+function focusTicket(orderId) {
+  const el = document.getElementById(`kt-${orderId}`)
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.remove('ticket-flash')
+  void el.offsetWidth // khởi động lại hiệu ứng
+  el.classList.add('ticket-flash')
+}
+
+/**
+ * Khung gợi ý trên đầu màn hình bếp (chỉ gợi ý, bếp vẫn tự chọn đơn để làm):
+ * - Đơn chờ quá lâu: đã thanh toán từ {AGING_MINUTES} phút trước mà chưa ai làm.
+ * - Đơn làm nhanh: tốn ít phút nhất, làm chen được khi có người rảnh tay.
+ */
+function KitchenHints({ orders }) {
+  const waiting = orders.filter((o) => o.status === 'CONFIRMED')
+  const late = waiting
+    .filter((o) => waited(o) >= AGING_MINUTES)
+    .sort((a, b) => waited(b) - waited(a))
+    .slice(0, HINT_LIMIT)
+  // Đơn làm trong FAST_MINUTES phút trở xuống; không có thì gợi ý đơn ngắn nhất
+  const rest = waiting
+    .filter((o) => !late.includes(o))
+    .sort((a, b) => a.prep_minutes - b.prep_minutes || waited(b) - waited(a))
+  const quick = rest.filter((o) => o.prep_minutes <= FAST_MINUTES)
+  const fast = (quick.length ? quick : rest.slice(0, 1)).slice(0, HINT_LIMIT)
+  if (waiting.length === 0) return null
+
+  return (
+    <section className="kitchen-hints" aria-label="Gợi ý cho bếp">
+      <div className={`hint-box hint-late${late.length ? '' : ' hint-empty'}`}>
+        <h3>
+          <Icon name="alert" size={18} /> Chờ quá lâu (từ {AGING_MINUTES} phút)
+        </h3>
+        {late.length ? (
+          <ul>
+            {late.map((o) => (
+              <li key={o.id}>
+                <button type="button" onClick={() => focusTicket(o.id)}>
+                  <strong>Mã {o.pickup_code}</strong> · chờ {waited(o)} phút · làm {o.prep_minutes} phút
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Không có đơn nào chờ quá lâu.</p>
+        )}
+      </div>
+      <div className="hint-box hint-fast">
+        <h3>
+          <Icon name="zap" size={18} /> Làm nhanh nhất (từ {FAST_MINUTES} phút trở xuống)
+        </h3>
+        {fast.length ? (
+          <ul>
+            {fast.map((o) => (
+              <li key={o.id}>
+                <button type="button" onClick={() => focusTicket(o.id)}>
+                  <strong>Mã {o.pickup_code}</strong> · khoảng {o.prep_minutes} phút ·{' '}
+                  {o.items.map((i) => `${i.quantity}× ${i.item_name}`).join(', ')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Các đơn đang chờ đều đã quá lâu, làm các đơn bên trái trước.</p>
+        )}
+      </div>
+    </section>
+  )
 }
 
 /** Mở trang phiếu trong tab mới; trang phiếu tự gọi lệnh in (chọn máy in hoặc "Lưu dưới dạng PDF"). */
@@ -32,16 +118,17 @@ function printTicket(orderId) {
 function KitchenTicket({ order, index, busy, onAction }) {
   const preparing = order.status === 'PREPARING'
   const left = order.estimated_ready_at ? minutesUntil(order.estimated_ready_at) : null
+  const k = kind(order)
   return (
-    <li className={`ticket${preparing ? ' ticket-arrived' : ''}`}>
+    <li id={`kt-${order.id}`} className={`ticket${preparing ? ' ticket-arrived' : ''}${k === 'late' ? ' ticket-late-wait' : ''}`}>
       <div className="ticket-head">
         <span className="pickup-chip">
           {index + 1}. Mã {order.pickup_code}
         </span>
         <LicensePlate value={order.license_plate} size="sm" />
       </div>
-      <div className="ticket-flag">
-        <Icon name={preparing ? 'flame' : 'timer'} size={16} /> {reason(order)}
+      <div className={`ticket-flag flag-${k}`}>
+        <Icon name={FLAG[k].icon} size={16} /> {FLAG[k].text(order)}
       </div>
       <ul className="ticket-items">
         {order.items.map((i) => (
@@ -51,7 +138,7 @@ function KitchenTicket({ order, index, busy, onAction }) {
         ))}
       </ul>
       <div className="ticket-meta">
-        Vào bếp {formatDuration(minutesSince(order.confirmed_at || order.created_at))} trước
+        Vào bếp {formatDuration(waited(order))} trước
         {order.estimated_ready_at && (
           <>
             {' · '}
@@ -132,8 +219,8 @@ function KitchenQueue() {
     <div className="board-wrap">
       <div className="board-bar">
         <span>
-          {orders.length} đơn đã thanh toán · thứ tự làm: đơn đang làm, đơn chờ quá {AGING_MINUTES} phút,
-          rồi đơn nhanh trước
+          {orders.length} đơn đã thanh toán · thứ tự gợi ý: đơn đang làm, đơn chờ quá {AGING_MINUTES} phút,
+          rồi đơn nhanh trước (bếp vẫn tự chọn đơn để làm)
         </span>
         <label className="auto-print">
           <input type="checkbox" checked={autoPrint} onChange={(e) => setAutoPrint(e.target.checked)} /> Tự in
@@ -141,6 +228,7 @@ function KitchenQueue() {
         </label>
       </div>
       {notice && <div className="form-error" role="alert">{notice}</div>}
+      <KitchenHints orders={orders} />
       {orders.length === 0 ? (
         <p className="board-empty">Chưa có đơn nào cần làm.</p>
       ) : (
