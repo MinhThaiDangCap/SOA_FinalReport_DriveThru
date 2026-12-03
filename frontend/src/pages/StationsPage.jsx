@@ -145,7 +145,7 @@ function StationCard({ station, wait, rating }) {
         <span className="with-icon" title="Ước tính cho đơn đặt bây giờ">
           <Icon name="timer" size={17} />
           <span>
-            ~{wait?.estimated_minutes ?? 5} phút
+            ~{wait?.estimated_minutes ?? 7} phút
             <small> · {wait?.queue_count ?? 0} đơn đang chờ</small>
           </span>
         </span>
