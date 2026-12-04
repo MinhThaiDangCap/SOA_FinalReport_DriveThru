@@ -808,3 +808,88 @@
   border-color: var(--brand);
   color: var(--brand-dark);
 }
+
+/* ----- Bếp không làm được món: trạm 1 gọi khách, bếp xem thay đổi, trạm 2 thu / trả tiền ----- */
+.ticket-items .item-struck {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.ticket-items .item-struck .item-soldout-tag {
+  text-decoration: none;
+  display: inline-block;
+}
+.ticket-changed {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand) inset;
+}
+.changed-badge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.flag-changed,
+.flag-cancelled {
+  background: var(--brand);
+  color: #fff;
+}
+.ticket-cancelled {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.issue-choices {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.radio-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.issue-box {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 2px solid var(--brand);
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+.issue-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--brand-dark);
+}
+.issue-box .ticket {
+  background: var(--surface);
+}
+.issue-phone {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+.settle-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 14px;
+}
+.settle-collect {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.settle-refund {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+.settle-big {
+  font-size: 20px;
+  padding: 6px 12px;
+}

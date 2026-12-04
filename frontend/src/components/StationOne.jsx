@@ -3,7 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/client.js'
 import { getSoldOutReports, getStationMenu } from '../api/menu.js'
 import { updatePlate } from '../api/orders.js'
-import { cancelOrderByStaff, checkIn, confirmCash, getHolds, lookupOrders } from '../api/staff.js'
+import {
+  cancelOrderByStaff,
+  checkIn,
+  confirmCash,
+  getHolds,
+  getStationIssues,
+  lookupOrders,
+  resolveOrderIssue,
+} from '../api/staff.js'
 import { beep } from '../beep.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatPrice, formatTime, METHOD_LABEL, PAYMENT_METHODS, STATUS_LABEL } from '../format.js'
@@ -153,6 +161,137 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
   )
 }
 
+/** "Thu thêm 10.000đ" / "Trả lại 15.000đ" / "Không chênh lệch" (amount: + thu, - trả). */
+export function settleLabel(amount) {
+  if (amount > 0) return `Thu thêm ${formatPrice(amount)}`
+  if (amount < 0) return `Trả lại ${formatPrice(-amount)}`
+  return 'Không chênh lệch tiền'
+}
+
+/**
+ * Hộp "Đơn cần gọi khách": bếp không làm được món trong đơn ĐÃ THANH TOÁN.
+ * Nhân viên gọi số điện thoại của đơn rồi ghi lại khách chọn gì.
+ */
+function IssueBox({ orders, onResolve }) {
+  if (orders.length === 0) return null
+  return (
+    <section className="issue-box" role="alert">
+      <h3>
+        <Icon name="alert" size={20} /> Đơn cần gọi khách ({orders.length}): bếp không làm được món
+      </h3>
+      <ul className="ticket-list ticket-grid">
+        {orders.map((o) =>
+          o.issues
+            .filter((i) => i.status === 'OPEN')
+            .map((issue) => (
+              <li key={issue.id} className="ticket ticket-soldout">
+                <div className="ticket-head">
+                  <span className="pickup-chip">Mã {o.pickup_code}</span>
+                  <LicensePlate value={o.license_plate} size="sm" />
+                </div>
+                <div className="issue-phone">
+                  <Icon name="phone" size={18} /> {o.contact_phone || 'Không có số'}
+                </div>
+                <div className="ticket-flag flag-soldout">
+                  Không làm được: {issue.quantity}× {issue.item_name}
+                  {issue.note ? ` (${issue.note})` : ''} · {reportedAgo(issue.reported_at)}
+                </div>
+                <p className="muted">
+                  Đơn đã trả {formatPrice(o.total_amount - o.settle_amount)} ({METHOD_LABEL[o.payment_method] || o.payment_method}):{' '}
+                  {o.items.map((i) => `${i.quantity}× ${i.item_name}`).join(', ')}
+                </p>
+                <div className="ticket-actions">
+                  <button type="button" className="btn btn-small" onClick={() => onResolve(o, issue)}>
+                    Đã gọi · ghi lựa chọn của khách
+                  </button>
+                </div>
+              </li>
+            )),
+        )}
+      </ul>
+    </section>
+  )
+}
+
+/** Trạm 1 ghi lựa chọn của khách: đổi món / bỏ món / hủy đơn. Có hiệu lực ngay. */
+function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
+  const [action, setAction] = useState('SWAP')
+  const [menu, setMenu] = useState(null)
+  const [replacement, setReplacement] = useState('')
+  const [note, setNote] = useState('')
+  const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
+  const onlyItem = order.items.length === 1
+
+  useEffect(() => {
+    getStationMenu(stationId)
+      .then((m) => setMenu(m.categories.flatMap((c) => c.items).filter((i) => i.available && i.id !== issue.menu_item_id)))
+      .catch(() => setMenu([]))
+  }, [stationId, issue.menu_item_id])
+
+  const picked = menu?.find((m) => m.id === Number(replacement))
+  const paid = order.total_amount - order.settle_amount
+  // Ước tính (chưa tính lại mã giảm giá %); số chính xác do máy chủ tính khi lưu
+  let diff = null
+  if (action === 'SWAP' && picked && line) diff = (picked.price - line.unit_price) * line.quantity
+  if (action === 'DROP' && line) diff = -line.unit_price * line.quantity
+  if (action === 'CANCEL_ORDER') diff = -paid
+
+  return (
+    <ConfirmDialog
+      title={`Mã ${order.pickup_code}: khách chọn gì?`}
+      confirmLabel="Lưu, báo bếp"
+      confirmDisabled={(action === 'SWAP' && !picked) || (action === 'DROP' && onlyItem)}
+      busy={busy}
+      onConfirm={() => onConfirm(action, picked?.id, note.trim())}
+      onCancel={onCancel}
+    >
+      <p>
+        Bếp không làm được <strong>{issue.quantity}× {issue.item_name}</strong>. Gọi{' '}
+        <strong>{order.contact_phone}</strong> rồi ghi lại lựa chọn của khách. Lưu là bếp thấy ngay.
+      </p>
+      <div className="issue-choices">
+        <label className="radio-row">
+          <input type="radio" name="act" checked={action === 'SWAP'} onChange={() => setAction('SWAP')} />
+          Đổi sang món khác (cùng số lượng {issue.quantity})
+        </label>
+        {action === 'SWAP' && (
+          <label className="field">
+            Món thay thế
+            <select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
+              <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
+              {(menu || []).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} · {formatPrice(m.price)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="radio-row">
+          <input type="radio" name="act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
+          Bỏ món này, trả lại tiền món{onlyItem ? ' (đơn chỉ có món này: chọn đổi hoặc hủy)' : ''}
+        </label>
+        <label className="radio-row">
+          <input type="radio" name="act" checked={action === 'CANCEL_ORDER'} onChange={() => setAction('CANCEL_ORDER')} />
+          Hủy cả đơn, trả lại toàn bộ tiền
+        </label>
+      </div>
+      <label className="field">
+        Ghi chú (không bắt buộc)
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ví dụ: khách đồng ý qua điện thoại" />
+      </label>
+      {diff !== null && (
+        <p>
+          <span className={`settle-chip ${diff > 0 ? 'settle-collect' : 'settle-refund'}`}>
+            Trạm 2 {diff > 0 ? 'thu thêm' : diff < 0 ? 'trả lại' : 'không thu / trả'}
+            {diff !== 0 ? ` khoảng ${formatPrice(Math.abs(diff))}` : ''} tiền mặt
+          </span>
+        </p>
+      )}
+    </ConfirmDialog>
+  )
+}
+
 /**
  * Trạm 1: khách đọc mã, nhân viên tìm đơn, nhìn camera đối chiếu biển số,
  * khách trả tiền mặt (thu tại trạm) hoặc ZaloPay (trên điện thoại khách) -> đơn vào bếp.
@@ -161,6 +300,9 @@ export default function StationOne() {
   const { user } = useAuth()
   const stationId = user?.station_id
   const [holds, setHolds] = useState(null)
+  const [issues, setIssues] = useState([])
+  const seenIssues = useRef(null)
+  const [resolveFor, setResolveFor] = useState(null)
   const [soldOut, setSoldOut] = useState({})
   const seenReports = useRef(null)
   const [query, setQuery] = useState('')
@@ -175,7 +317,13 @@ export default function StationOne() {
 
   const load = useCallback(async () => {
     try {
-      setHolds(await getHolds())
+      const [h, iss] = await Promise.all([getHolds(), getStationIssues()])
+      // Kêu "ting" khi bếp vừa báo không làm được món trong một đơn đã thanh toán
+      const ids = iss.flatMap((o) => o.issues.filter((i) => i.status === 'OPEN').map((i) => i.id))
+      if (seenIssues.current !== null && ids.some((id) => !seenIssues.current.has(id))) beep()
+      seenIssues.current = new Set(ids)
+      setHolds(h)
+      setIssues(iss)
       setNotice('')
     } catch (err) {
       setNotice(errorMessage(err))
@@ -230,6 +378,7 @@ export default function StationOne() {
       setCashFor(null)
       setCancelFor(null)
       setPlateFor(null)
+      setResolveFor(null)
     }
   }
 
@@ -273,6 +422,7 @@ export default function StationOne() {
         thoại rồi bấm "Sửa biển số".
       </p>
 
+      <IssueBox orders={issues} onResolve={(order, issue) => setResolveFor({ order, issue })} />
       <SoldOutAlert soldOut={soldOut} />
       {notice && <div className="form-error" role="alert">{notice}</div>}
       {done && (
@@ -300,6 +450,23 @@ export default function StationOne() {
         </p>
       )}
 
+      {resolveFor && (
+        <ResolveDialog
+          order={resolveFor.order}
+          issue={resolveFor.issue}
+          stationId={stationId}
+          busy={busyId === resolveFor.order.id}
+          onConfirm={(action, replacementId, note) =>
+            run(resolveFor.order, async () => {
+              const o = await resolveOrderIssue(resolveFor.order.id, resolveFor.issue.id, action, replacementId, note)
+              setDone(
+                `Mã ${o.pickup_code}: ${action === 'CANCEL_ORDER' ? 'đã hủy đơn' : 'đã sửa đơn, bếp đã nhận'}. ` +
+                  `${settleLabel(o.settle_amount)} tiền mặt ở trạm 2.`,
+              )
+            })}
+          onCancel={() => setResolveFor(null)}
+        />
+      )}
       {cashFor && (
         <CashDialog
           order={cashFor}

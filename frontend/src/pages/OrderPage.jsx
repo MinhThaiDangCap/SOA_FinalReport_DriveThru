@@ -55,6 +55,47 @@ function EstimateBox({ iso }) {
 }
 
 /** Mã nhận món thật to: khách đọc mã này ở trạm 1 và trạm 2. */
+/** Bếp không làm được món: cửa hàng sẽ gọi khách; sửa xong thì báo phần tiền trạm 2 thu / trả. */
+function IssueNotice({ order }) {
+  const open = (order.issues || []).filter((i) => i.status === 'OPEN')
+  const done = (order.issues || []).filter((i) => i.status === 'RESOLVED')
+  if (open.length === 0 && done.length === 0) return null
+  const text = {
+    SWAP: (i) => `Đã đổi ${i.quantity} × ${i.item_name} sang ${i.replacement_name}`,
+    DROP: (i) => `Đã bỏ ${i.quantity} × ${i.item_name}`,
+    CANCEL_ORDER: () => 'Đơn đã được hủy theo lựa chọn của bạn',
+  }
+  const s = order.settle_amount
+  return (
+    <div className="cash-box">
+      <Icon name="alert" size={22} />
+      <div>
+        {open.length > 0 && (
+          <>
+            <strong>Xin lỗi, cửa hàng vừa hết {open.map((i) => i.item_name).join(', ')}</strong>
+            <p>
+              Nhân viên trạm 1 sẽ gọi số {order.contact_phone} để bạn chọn đổi món, bỏ món hoặc hủy đơn.
+              Các món khác vẫn đang được làm.
+            </p>
+          </>
+        )}
+        {done.map((i) => (
+          <p key={i.id}>{text[i.resolution](i)}.</p>
+        ))}
+        {s !== 0 && (
+          <p>
+            <strong>
+              {order.settled_at
+                ? s > 0 ? `Đã thu thêm ${formatPrice(s)}` : `Đã trả lại ${formatPrice(-s)}`
+                : s > 0 ? `Trạm 2 sẽ thu thêm ${formatPrice(s)} tiền mặt` : `Trạm 2 sẽ trả lại bạn ${formatPrice(-s)} tiền mặt`}
+            </strong>
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function PickupCode({ order }) {
   const left = order.hold_expires_at ? minutesUntil(order.hold_expires_at) : null
   return (
@@ -210,6 +251,7 @@ export default function OrderPage() {
         </div>
       )}
       {status === 'PREPARING' && order.estimated_ready_at && <EstimateBox iso={order.estimated_ready_at} />}
+      <IssueNotice order={order} />
 
       {notice && <div className="form-error" role="alert">{notice}</div>}
 

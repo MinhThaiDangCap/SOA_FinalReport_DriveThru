@@ -340,10 +340,13 @@ def kitchen_queue(
     station_id = station_of(user, station_id)
     if station_id is None:
         raise HTTPException(status_code=400, detail="Cần chọn chi nhánh (station_id)")
+    from app.routers.issues import cancelled_unseen  # tránh import vòng
+
     lock_station(db, station_id)
     ordered = refresh_kitchen(db, station_id)
     db.commit()
-    return ordered
+    # Đơn vừa bị hủy vì hết món: hiện trên cùng tới khi bếp bấm "Đã xem thay đổi"
+    return cancelled_unseen(db, station_id) + ordered
 
 
 # ---------- Trạm 2: đơn đã xong, mời khách ra nhận ----------
@@ -510,7 +513,23 @@ def update_status(
     lock_station(db, order.station_id)          # khóa hàng đợi bếp trước, rồi tới dòng đơn
     order = get_order_or_404(db, order_id, lock=True)
 
+    if payload.status == S.READY.value:
+        if order.open_issue_count:
+            raise HTTPException(
+                status_code=409, detail="Còn món bếp không làm được, chờ trạm 1 gọi khách đổi món"
+            )
+        if order.unseen_change_count:
+            raise HTTPException(
+                status_code=409, detail="Đơn vừa được sửa: bấm \"Đã xem thay đổi\" và in lại phiếu trước"
+            )
+
     change_status(order, OrderStatus(payload.status), user["id"], payload.note)
+    if order.status == S.COMPLETED.value and order.settle_pending:
+        # Chênh lệch do đổi / bỏ món: trạm 2 thu thêm hoặc trả lại tiền mặt khi giao
+        order.settled_at = datetime.now(timezone.utc)
+        amount = f"{abs(order.settle_amount):,}đ".replace(",", ".")
+        verb = "thu thêm" if order.settle_amount > 0 else "trả lại"
+        log_note(order, user["id"], f"Trạm 2 đã {verb} {amount} tiền mặt")
     if order.status == S.PREPARING.value:
         start_preparing(order)                  # xong sau đúng số phút của đơn
     if order.status in (S.PREPARING.value, S.READY.value):
