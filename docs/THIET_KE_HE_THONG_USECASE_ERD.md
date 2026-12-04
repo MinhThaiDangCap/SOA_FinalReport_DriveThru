@@ -8,7 +8,7 @@ Tài liệu này được tổng hợp **nhất quán 100% với mã nguồn th�
 
 Mô hình vận hành **2 trạm**: khách **đặt món trước** trên web (chưa trả tiền) và nhận **mã nhận món** 4 số → tới **trạm 1** đọc mã, nhân viên đối chiếu biển số, khách **thanh toán** → đơn **vào bếp**, xe chờ ở bãi → **món đã xong**, khách ra **trạm 2** đọc mã **nhận món**.
 
-> **Bản vẽ draw.io:** [`docs/usecase/GoLane_UseCase.drawio`](usecase/GoLane_UseCase.drawio), 5 trang tương ứng mục 1.3 → 1.7 (Tổng quát, Khách hàng, Vận hành cửa hàng, Quản lý cửa hàng, Quản trị viên). Mở bằng [app.diagrams.net](https://app.diagrams.net) (File → Open from → Device) hoặc draw.io Desktop, xuất ảnh bằng File → Export as → PNG.
+> **Bản vẽ draw.io:** [`docs/diagrams/GoLane_ThietKe.drawio`](diagrams/GoLane_ThietKe.drawio), 13 trang: 1–5 sơ đồ use case (mục 1.3 → 1.7: Tổng quát, Khách hàng, Vận hành cửa hàng, Quản lý cửa hàng, Quản trị viên); 6 ERD tổng thể 16 bảng; 7 tham chiếu giữa các database; 8–12 chi tiết từng database (mục 3); 13 kiến trúc microservice (mục 4). Mở bằng [app.diagrams.net](https://app.diagrams.net) (File → Open from → Device) hoặc draw.io Desktop, xuất ảnh bằng File → Export as → PNG.
 
 ### 1.1. Thuật ngữ dùng thống nhất
 
@@ -673,7 +673,7 @@ erDiagram
 | `status` | `VARCHAR(10)` | `DEFAULT 'PENDING', INDEX` | `PENDING` chờ duyệt, `APPROVED` đã tắt món, `REJECTED` vẫn còn |
 | `reported_by` | `INTEGER` | `NULL` | Tài khoản bếp gửi báo (`auth_db.users.id`) |
 | `reported_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm báo |
-| `resolved_by` | `INTEGER` | `NULL` | Quản lý cửa hàng / quản trị viên đã duyệt |
+| `resolved_by` | `INTEGER` | `NULL` | Quản lý cửa hàng / quản trị viên đã duyệt (tham chiếu logic `auth_db.users.id`) |
 | `resolved_at` | `TIMESTAMPTZ` | `NULL` | Thời điểm xử lý |
 
 ---
@@ -732,10 +732,10 @@ erDiagram
 | `reported_by` | `INTEGER` | `NULL` | Tài khoản bếp báo (tham chiếu logic `auth_db.users.id`) |
 | `reported_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Lúc báo |
 | `resolution` | `VARCHAR(15)` | `NULL` | `SWAP` (đổi món), `DROP` (bỏ món), `CANCEL_ORDER` (hủy đơn) |
-| `replacement_item_id` | `INTEGER` | `NULL` | Món thay thế khi `SWAP` |
+| `replacement_item_id` | `INTEGER` | `NULL` | Món thay thế khi `SWAP` (tham chiếu logic `menu_db.menu_items.id`) |
 | `replacement_name` | `VARCHAR(100)` | `NULL` | Tên món thay thế |
 | `price_diff` | `INTEGER` | `DEFAULT 0` | Tiền đơn thay đổi do lần xử lý này (+ thu thêm, - trả lại) |
-| `resolved_by` | `INTEGER` | `NULL` | Nhân viên trạm 1 / quản lý ghi lựa chọn |
+| `resolved_by` | `INTEGER` | `NULL` | Nhân viên trạm 1 / quản lý ghi lựa chọn (tham chiếu logic `auth_db.users.id`) |
 | `resolved_at` | `TIMESTAMPTZ` | `NULL` | Lúc ghi lựa chọn |
 | `kitchen_seen_at` | `TIMESTAMPTZ` | `NULL` | Lúc bếp bấm "Đã xem thay đổi"; còn `NULL` thì bếp chưa bấm được "Món đã xong" |
 
@@ -767,7 +767,7 @@ erDiagram
 | `id` | `INTEGER` | `PK, AUTO_INCREMENT` | Khóa chính |
 | `coupon_id` | `INTEGER` | `FK -> coupons(id) ON DELETE CASCADE, INDEX` | Mã giảm giá (cặp `coupon_id, station_id` là `UNIQUE`) |
 | `station_id` | `INTEGER` | `INDEX` | Tham chiếu logic `menu_db.stations.id` |
-| `changed_by` | `INTEGER` | `NULL` | Quản lý cửa hàng / quản trị viên đã tắt |
+| `changed_by` | `INTEGER` | `NULL` | Quản lý cửa hàng / quản trị viên đã tắt (tham chiếu logic `auth_db.users.id`) |
 | `changed_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm tắt |
 
 ---
