@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { errorMessage } from '../api/client.js'
+import { getSoldOutReports, getStationMenu } from '../api/menu.js'
 import { updatePlate } from '../api/orders.js'
 import { cancelOrderByStaff, checkIn, confirmCash, getHolds, lookupOrders } from '../api/staff.js'
+import { beep } from '../beep.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { formatPrice, formatTime, METHOD_LABEL, PAYMENT_METHODS, STATUS_LABEL } from '../format.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
@@ -11,11 +14,67 @@ import { CashDialog } from './OrderBoard.jsx'
 
 const POLL_MS = 5000
 
-/** Thẻ đơn ở trạm 1: mã, biển số (đối chiếu với camera), SĐT, món, nút xử lý. */
-function HoldCard({ order, busy, onCheckIn, onCash, onCancel, onEditPlate }) {
-  const awaiting = order.status === 'AWAITING_PAYMENT'
+/**
+ * Món đang có vấn đề ở cửa hàng: bếp vừa báo hết (chờ quản lý duyệt) hoặc đã tắt trên menu.
+ * Trả về {item_id: {name, state: 'pending' | 'off', at}}.
+ */
+async function loadSoldOut(stationId) {
+  const [menu, pending] = await Promise.all([getStationMenu(stationId), getSoldOutReports('PENDING')])
+  const map = {}
+  menu.categories.forEach((c) =>
+    c.items.forEach((i) => {
+      if (!i.available) map[i.id] = { name: i.name, state: 'off' }
+    }),
+  )
+  pending.forEach((r) => {
+    if (!map[r.item_id]) map[r.item_id] = { name: r.item_name, state: 'pending', at: r.reported_at, id: r.id }
+  })
+  return map
+}
+
+/** "báo 5 phút trước", báo từ hôm trước thì kèm ngày. */
+function reportedAgo(iso) {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  if (mins < 1) return 'vừa báo'
+  if (mins < 60) return `báo ${mins} phút trước`
+  if (mins < 24 * 60) return `báo lúc ${formatTime(iso)}`
+  return `báo ${new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+}
+
+/** Banner trên đầu trạm 1: món đang hết, để báo khách đổi món TRƯỚC khi thu tiền. */
+function SoldOutAlert({ soldOut }) {
+  // Bếp vừa báo (chưa chắc) lên trước, món đã xác nhận hết xếp sau
+  const items = Object.values(soldOut).sort((a, b) => (a.state === b.state ? 0 : a.state === 'pending' ? -1 : 1))
+  if (items.length === 0) return null
   return (
-    <li className={`ticket${order.is_overdue ? ' ticket-overdue' : ''}${awaiting ? ' ticket-arrived' : ''}`}>
+    <div className="station-soldout" role="alert">
+      <Icon name="alert" size={20} />
+      <div>
+        <p>
+          <strong>Món đang hết ({items.length}):</strong>
+        </p>
+        <ul className="soldout-chips">
+          {items.map((i) => (
+            <li key={i.name} className={i.state === 'off' ? 'chip-off' : 'chip-pending'}>
+              <strong>{i.name}</strong>
+              <span>
+                {i.state === 'off' ? 'Đã hết, quản lý đã xác nhận' : `Bếp ${reportedAgo(i.at)}, chờ quản lý xác nhận`}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="muted">Khách đặt món này: mời khách đổi món hoặc hủy đơn trước khi thu tiền.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Thẻ đơn ở trạm 1: mã, biển số (đối chiếu với camera), SĐT, món, nút xử lý. */
+function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPlate }) {
+  const awaiting = order.status === 'AWAITING_PAYMENT'
+  const missing = order.items.filter((i) => soldOut[i.menu_item_id])
+  return (
+    <li className={`ticket${order.is_overdue ? ' ticket-overdue' : ''}${awaiting ? ' ticket-arrived' : ''}${missing.length ? ' ticket-soldout' : ''}`}>
       <div className="ticket-head">
         <span className="pickup-chip">Mã {order.pickup_code}</span>
         <LicensePlate value={order.license_plate} size="md" />
@@ -25,10 +84,21 @@ function HoldCard({ order, busy, onCheckIn, onCash, onCancel, onEditPlate }) {
           <Icon name="clock" size={18} /> Quá hạn giữ ({formatTime(order.hold_expires_at)}) · gọi {order.contact_phone}
         </div>
       )}
+      {missing.length > 0 && (
+        <div className="ticket-flag flag-soldout">
+          <Icon name="alert" size={18} /> Có món đang hết: {missing.map((i) => i.item_name).join(', ')} · mời khách
+          đổi món trước khi thu tiền
+        </div>
+      )}
       <ul className="ticket-items">
         {order.items.map((i) => (
-          <li key={i.menu_item_id}>
+          <li key={i.menu_item_id} className={soldOut[i.menu_item_id] ? 'item-soldout' : undefined}>
             <strong>{i.quantity}×</strong> {i.item_name}
+            {soldOut[i.menu_item_id] && (
+              <span className="item-soldout-tag">
+                {soldOut[i.menu_item_id].state === 'off' ? 'Đã hết' : 'Bếp báo hết, chờ xác nhận'}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -88,7 +158,11 @@ function HoldCard({ order, busy, onCheckIn, onCash, onCancel, onEditPlate }) {
  * khách trả tiền mặt (thu tại trạm) hoặc ZaloPay (trên điện thoại khách) -> đơn vào bếp.
  */
 export default function StationOne() {
+  const { user } = useAuth()
+  const stationId = user?.station_id
   const [holds, setHolds] = useState(null)
+  const [soldOut, setSoldOut] = useState({})
+  const seenReports = useRef(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -106,7 +180,18 @@ export default function StationOne() {
     } catch (err) {
       setNotice(errorMessage(err))
     }
-  }, [])
+    if (!stationId) return
+    try {
+      const map = await loadSoldOut(stationId)
+      // Kêu "ting" khi bếp vừa gửi báo hết mới (bỏ qua các báo đã có lúc mở màn hình)
+      const ids = Object.values(map).filter((i) => i.id).map((i) => i.id)
+      if (seenReports.current !== null && ids.some((id) => !seenReports.current.has(id))) beep()
+      seenReports.current = new Set(ids)
+      setSoldOut(map)
+    } catch {
+      /* lỗi tải báo hết món thì vẫn làm việc bình thường với danh sách đơn */
+    }
+  }, [stationId])
 
   useEffect(() => {
     load()
@@ -188,6 +273,7 @@ export default function StationOne() {
         thoại rồi bấm "Sửa biển số".
       </p>
 
+      <SoldOutAlert soldOut={soldOut} />
       {notice && <div className="form-error" role="alert">{notice}</div>}
       {done && (
         <div className="form-success" role="status">
@@ -204,7 +290,7 @@ export default function StationOne() {
       ) : (
         <ul className="ticket-list ticket-grid">
           {atStation.map((o) => (
-            <HoldCard key={o.id} order={o} busy={busyId === o.id} {...handlers} />
+            <HoldCard key={o.id} order={o} soldOut={soldOut} busy={busyId === o.id} {...handlers} />
           ))}
         </ul>
       )}

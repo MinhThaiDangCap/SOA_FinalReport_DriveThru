@@ -12,6 +12,7 @@ import StaffTab from '../components/admin/StaffTab.jsx'
 import StationsTab from '../components/admin/StationsTab.jsx'
 import OrderBoard from '../components/OrderBoard.jsx'
 import ReviewsPanel from '../components/ReviewsPanel.jsx'
+import { beep } from '../beep.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
 // Admin quản lý cả chuỗi. Mod (MANAGER) chỉ quản lý cửa hàng của mình: không sửa thực đơn chung,
@@ -45,21 +46,6 @@ function StationPicker({ stations, value, onChange, allowAll }) {
 }
 
 /** Tiếng báo ngắn khi bếp gửi báo hết món mới (trình duyệt có thể chặn nếu chưa bấm vào trang). */
-function beep() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.frequency.value = 880
-    gain.gain.setValueAtTime(0.15, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + 0.4)
-  } catch {
-    /* không có âm thanh thì vẫn còn số trên tab */
-  }
-}
 
 export default function AdminPage() {
   const { user } = useAuth()

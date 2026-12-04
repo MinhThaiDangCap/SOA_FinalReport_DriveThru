@@ -184,6 +184,17 @@ def test_sold_out_reports_are_scoped_to_station(client, data):
         assert client.post(reports_url(sid), json={"item_id": item_id}, headers=who).status_code == 403
     assert client.post(reports_url(sid), json={"item_id": 999}, headers=kitchen).status_code == 404
 
+    # Trạm 1 cùng chi nhánh thấy ngay báo đang chờ duyệt (để báo khách trước khi thu tiền),
+    # nhưng không duyệt được; trạm 1 chi nhánh khác không thấy
+    staff = make_token("STAFF", station_id=sid)
+    seen = client.get("/api/menu/sold-out-reports?status=PENDING", headers=staff).json()
+    assert [r["id"] for r in seen] == [report["id"]] and seen[0]["item_name"]
+    assert client.post(
+        f"/api/menu/sold-out-reports/{report['id']}/resolve", json={"approve": True}, headers=staff
+    ).status_code == 403
+    assert client.get("/api/menu/sold-out-reports", headers=make_token("STAFF", station_id=other["id"])).json() == []
+    assert client.get("/api/menu/sold-out-reports", headers=make_token("DELIVERY", station_id=sid)).status_code == 403
+
     # Quản lý chi nhánh khác không thấy, không duyệt được; admin thấy và duyệt được
     mod_other = make_token("MANAGER", station_id=other["id"])
     assert client.get("/api/menu/sold-out-reports", headers=mod_other).json() == []
