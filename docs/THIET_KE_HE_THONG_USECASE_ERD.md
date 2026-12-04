@@ -8,6 +8,8 @@ Tài liệu này được tổng hợp **nhất quán 100% với mã nguồn th�
 
 Mô hình vận hành **2 trạm**: khách **đặt món trước** trên web (chưa trả tiền) và nhận **mã nhận món** 4 số → tới **trạm 1** đọc mã, nhân viên đối chiếu biển số, khách **thanh toán** → đơn **vào bếp**, xe chờ ở bãi → **món đã xong**, khách ra **trạm 2** đọc mã **nhận món**.
 
+> **Bản vẽ draw.io:** [`docs/usecase/GoLane_UseCase.drawio`](usecase/GoLane_UseCase.drawio), 5 trang tương ứng mục 1.3 → 1.7 (Tổng quát, Khách hàng, Vận hành cửa hàng, Quản lý cửa hàng, Quản trị viên). Mở bằng [app.diagrams.net](https://app.diagrams.net) (File → Open from → Device) hoặc draw.io Desktop, xuất ảnh bằng File → Export as → PNG.
+
 ### 1.1. Thuật ngữ dùng thống nhất
 
 Toàn bộ tài liệu, giao diện và sơ đồ dùng đúng các từ dưới đây.
