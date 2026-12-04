@@ -94,9 +94,12 @@ def list_reports(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng"),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER", "ADMIN")),
+    user: dict = Depends(require_roles("KITCHEN", "STAFF", "MANAGER", "ADMIN")),
 ):
-    """Bếp và quản lý chỉ thấy báo của cửa hàng mình; admin thấy mọi cửa hàng.
+    """Bếp, trạm 1 và quản lý chỉ thấy báo của cửa hàng mình; admin thấy mọi cửa hàng.
+
+    Trạm 1 (STAFF) chỉ xem: bếp vừa báo hết là trạm 1 biết ngay, không phải đợi quản lý duyệt,
+    để báo khách đổi món trước khi thu tiền.
     Báo đang chờ xếp trước, cũ nhất lên đầu (cần xử lý gấp nhất)."""
     if user["role"] != "ADMIN":
         if user["station_id"] is None:

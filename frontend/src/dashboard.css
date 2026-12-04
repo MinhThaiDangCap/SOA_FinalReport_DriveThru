@@ -744,3 +744,43 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* Trạm 1: món bếp báo hết (báo khách đổi món trước khi thu tiền) */
+.station-soldout {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #f3d27a;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.station-soldout p {
+  margin: 0 0 2px;
+}
+.station-soldout .muted {
+  color: var(--warn-ink);
+  opacity: 0.8;
+}
+.ticket-soldout {
+  border-color: #f3d27a;
+  box-shadow: 0 0 0 2px #f3d27a inset;
+}
+.flag-soldout {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.ticket-items .item-soldout {
+  color: var(--brand-dark);
+}
+.item-soldout-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 12px;
+  font-weight: 700;
+}

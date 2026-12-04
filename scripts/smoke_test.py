@@ -228,6 +228,11 @@ def main():
     pending = expect(api, "Mod xem báo chờ duyệt", "GET", "/api/menu/sold-out-reports?status=PENDING",
                      200, token=manager)
     check("Báo của bếp nằm trong danh sách chờ duyệt", any(r["id"] == report["id"] for r in pending), pending)
+    seen = expect(api, "Trạm 1 thấy ngay báo hết (chưa cần mod duyệt)", "GET",
+                  "/api/menu/sold-out-reports?status=PENDING", 200, token=staff)
+    check("Trạm 1 thấy đúng báo của bếp", any(r["id"] == report["id"] for r in seen), seen)
+    expect(api, "Trạm 1 không duyệt được báo -> 403", "POST",
+           f"/api/menu/sold-out-reports/{report['id']}/resolve", 403, token=staff, body={"approve": True})
     done = expect(api, "Mod duyệt báo -> tắt món", "POST",
                   f"/api/menu/sold-out-reports/{report['id']}/resolve", 200, token=manager, body={"approve": True})
     check("Báo đã chuyển sang APPROVED", done["status"] == "APPROVED", done)
