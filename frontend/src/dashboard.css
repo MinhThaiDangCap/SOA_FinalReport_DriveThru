@@ -784,3 +784,27 @@
   font-size: 12px;
   font-weight: 700;
 }
+.soldout-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.soldout-chips li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid #f3d27a;
+  line-height: 1.3;
+}
+.soldout-chips li span {
+  font-size: 13px;
+}
+.soldout-chips .chip-off {
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}

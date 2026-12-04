@@ -32,29 +32,38 @@ async function loadSoldOut(stationId) {
   return map
 }
 
-/** Banner trên đầu trạm 1: món bếp báo hết, để báo khách đổi món TRƯỚC khi thu tiền. */
+/** "báo 5 phút trước", báo từ hôm trước thì kèm ngày. */
+function reportedAgo(iso) {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  if (mins < 1) return 'vừa báo'
+  if (mins < 60) return `báo ${mins} phút trước`
+  if (mins < 24 * 60) return `báo lúc ${formatTime(iso)}`
+  return `báo ${new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+}
+
+/** Banner trên đầu trạm 1: món đang hết, để báo khách đổi món TRƯỚC khi thu tiền. */
 function SoldOutAlert({ soldOut }) {
-  const items = Object.values(soldOut)
+  // Bếp vừa báo (chưa chắc) lên trước, món đã xác nhận hết xếp sau
+  const items = Object.values(soldOut).sort((a, b) => (a.state === b.state ? 0 : a.state === 'pending' ? -1 : 1))
   if (items.length === 0) return null
-  const pending = items.filter((i) => i.state === 'pending')
-  const off = items.filter((i) => i.state === 'off')
   return (
     <div className="station-soldout" role="alert">
       <Icon name="alert" size={20} />
       <div>
-        {pending.length > 0 && (
-          <p>
-            <strong>Bếp vừa báo hết:</strong>{' '}
-            {pending.map((i) => `${i.name} (lúc ${formatTime(i.at)})`).join(', ')}
-            <span className="muted"> · đang chờ quản lý duyệt</span>
-          </p>
-        )}
-        {off.length > 0 && (
-          <p>
-            <strong>Đã tắt trên menu:</strong> {off.map((i) => i.name).join(', ')}
-          </p>
-        )}
-        <p className="muted">Đơn có món này: báo khách đổi món hoặc hủy đơn trước khi thu tiền.</p>
+        <p>
+          <strong>Món đang hết ({items.length}):</strong>
+        </p>
+        <ul className="soldout-chips">
+          {items.map((i) => (
+            <li key={i.name} className={i.state === 'off' ? 'chip-off' : 'chip-pending'}>
+              <strong>{i.name}</strong>
+              <span>
+                {i.state === 'off' ? 'Đã hết, quản lý đã xác nhận' : `Bếp ${reportedAgo(i.at)}, chờ quản lý xác nhận`}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="muted">Khách đặt món này: mời khách đổi món hoặc hủy đơn trước khi thu tiền.</p>
       </div>
     </div>
   )
@@ -77,8 +86,8 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
       )}
       {missing.length > 0 && (
         <div className="ticket-flag flag-soldout">
-          <Icon name="alert" size={18} /> Có món bếp báo hết: {missing.map((i) => i.item_name).join(', ')} · báo
-          khách trước khi thu tiền
+          <Icon name="alert" size={18} /> Có món đang hết: {missing.map((i) => i.item_name).join(', ')} · mời khách
+          đổi món trước khi thu tiền
         </div>
       )}
       <ul className="ticket-items">
@@ -87,7 +96,7 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
             <strong>{i.quantity}×</strong> {i.item_name}
             {soldOut[i.menu_item_id] && (
               <span className="item-soldout-tag">
-                {soldOut[i.menu_item_id].state === 'off' ? 'Đã hết' : 'Bếp báo hết'}
+                {soldOut[i.menu_item_id].state === 'off' ? 'Đã hết' : 'Bếp báo hết, chờ xác nhận'}
               </span>
             )}
           </li>
