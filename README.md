@@ -70,7 +70,8 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 ```
 - **Đặt trước (HOLD):** khách nhập biển số, số điện thoại, chọn tới trong 15 / 30 / 45 phút. Đơn được giữ tới giờ hẹn + 10 phút; quá hạn thì trạm 1 thấy đơn tô đỏ kèm số điện thoại và **tự quyết định hủy**, hệ thống không tự hủy.
 - **Trạm 1:** khách đọc mã 4 số (không trùng trong ngày tại chi nhánh), nhân viên nhìn camera đối chiếu biển số (không khớp thì xác minh tên / số điện thoại rồi sửa biển số, có ghi lịch sử). Tiền mặt: nhân viên thu rồi bấm "Đã thu". ZaloPay: khách trả trên điện thoại, callback về thì đơn tự vào bếp. Bếp vừa báo hết món là trạm 1 thấy ngay trong khung **Món đang hết** (mỗi món ghi "Bếp báo …, chờ quản lý xác nhận" hoặc "Đã hết, quản lý đã xác nhận"; có tiếng "ting"; đơn có món đó tô vàng), không phải chờ quản lý duyệt, để báo khách đổi món trước khi thu tiền.
-- **Chỉ thu tiền ở trạm 1** nên đơn chưa vào bếp thì chưa có tiền: hủy không bao giờ phải hoàn tiền. Đã trả tiền thì bếp làm ngay, không hủy được.
+- **Chỉ thu tiền ở trạm 1** nên đơn chưa vào bếp thì chưa có tiền: khách / trạm 1 hủy đơn chưa trả tiền không phải hoàn tiền. Đã trả tiền thì bếp làm ngay, không hủy bằng nút hủy thường.
+- **Bếp hết nguyên liệu giữa chừng** (đơn đã trả tiền, kể cả đã bấm Bắt đầu làm): bếp bấm **Không làm được món** trên phiếu → trạm 1 thấy ngay hộp **Đơn cần gọi khách** (có số điện thoại, tiếng "ting") → gọi khách và ghi lựa chọn: **đổi món**, **bỏ món** hoặc **hủy đơn** (có hiệu lực ngay, ghi lịch sử người sửa) → bếp thấy nhãn **ĐÃ SỬA**, in lại phiếu, bấm **Đã xem thay đổi** → trạm 2 **thu thêm / trả lại** tiền chênh lệch bằng tiền mặt khi giao (đơn bị hủy thì trả lại toàn bộ), kể cả đơn trả ZaloPay. Trang đơn của khách cũng hiện thông báo và số tiền.
 - **Bếp:** báo hết món cho quản lý cửa hàng (bếp không tự tắt món), làm theo hàng đợi, **in phiếu** (mã, biển số, món; khổ 80mm, không có máy in thì "Lưu dưới dạng PDF") dán lên túi rồi bấm "Món đã xong".
 - **Trạm 2:** khách đọc mã, nhân viên đối chiếu biển số, bấm "Đã giao".
 - **Quản lý cửa hàng (mod):** xem hành trình từng đơn (trạm 1 nhận → thanh toán → bếp làm → món xong → trạm 2 giao, kèm giờ và người làm), duyệt báo hết món của bếp rồi tắt món trên menu, bật / tắt mã giảm giá ở cửa hàng mình. Admin tạo / xóa mã giảm giá cho cả chuỗi.
@@ -164,7 +165,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn. Cuối cùng in `ĐẠT: 97 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn → bếp báo không làm được món, trạm 1 gọi khách đổi món / hủy đơn, trạm 2 thu / trả chênh lệch. Cuối cùng in `ĐẠT: 126 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -199,8 +200,9 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 **Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
 2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)). Thử cho bếp bấm **Báo hết** một món: trạm 1 hiện banner vàng và đơn có món đó được đánh dấu "Bếp báo hết".
-3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 5 phút trở xuống, đã gồm 2 phút đóng gói), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
-4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**.
+   Với đơn **đã trả tiền**: cho bếp bấm **Không làm được món** trên phiếu → trạm 1 có hộp **Đơn cần gọi khách** → bấm **Đã gọi · ghi lựa chọn của khách**, chọn đổi món / bỏ món / hủy đơn (hiện trước số tiền trạm 2 thu thêm hoặc trả lại).
+3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 5 phút trở xuống, đã gồm 2 phút đóng gói), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Đơn đang làm mà hết nguyên liệu: bấm **Không làm được món** (tích "món đã hết hẳn" để gửi luôn báo hết món); đơn chưa bấm được **Món đã xong** tới khi trạm 1 gọi khách xong và bếp bấm **Đã xem thay đổi**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
+4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**. Đơn đã bị sửa vì hết món thì thẻ và hộp giao hiện **Thu thêm X** / **Trả lại X**; đơn bị hủy vì hết món nằm trong hộp **cần trả lại tiền**.
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
 7. **Admin** (`/admin`): chỉ xem **số liệu tổng**, không thấy quá trình từng đơn (khách đặt → trạm 1 → bếp → trạm 2); các API đơn hàng trả `403` với admin. Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), **Đơn nhận trễ** (chỉ số tổng toàn chuỗi và bảng theo từng cửa hàng, không có danh sách đơn), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
@@ -220,7 +222,7 @@ Khách chỉ trả ZaloPay **khi đã tới trạm 1** và nhân viên đã nh�
 3. ZaloPay gọi **callback** `POST /api/payments/zalopay/callback` (server-to-server). payment-service kiểm tra `mac` bằng `key2` và số tiền, rồi báo order-service chuyển đơn sang `CONFIRMED` (vào bếp). Mỗi giao dịch chỉ được xử lý một lần.
 4. ZaloPay chuyển khách về `/payment/result`. Web gọi `GET /api/payments/zalopay/return` (kiểm tra `checksum` bằng `key2`, khách không sửa URL để gian lận được). Nếu callback chưa tới, payment-service tự hỏi ZaloPay bằng API `v2/query` có ký, nên **chạy local không có ngrok vẫn xác nhận được đơn**.
 
-**Không phát sinh hoàn tiền.** Tiền chỉ thu ở trạm 1, ngay trước khi đơn vào bếp, nên đơn bị hủy luôn là đơn chưa trả tiền.
+**Không hoàn tiền qua ZaloPay.** Tiền chỉ thu ở trạm 1, ngay trước khi đơn vào bếp, nên khách / trạm 1 chỉ hủy được đơn chưa trả tiền. Trường hợp duy nhất phải trả lại tiền là **bếp không làm được món** và khách chọn bỏ món / đổi món rẻ hơn / hủy đơn: trạm 2 trả lại **tiền mặt** ngay khi khách ra cửa sổ, kể cả đơn đã trả ZaloPay (không gọi API hoàn tiền của ZaloPay).
 - Trước khi hủy một đơn đang chờ trả ZaloPay, order-service gọi `GET /internal/payments/order/{id}/paid?sync=true`. payment-service hỏi lại ZaloPay các giao dịch còn chờ: khách vừa trả xong mà callback chưa tới thì đơn được đưa vào bếp và không bị hủy nhầm.
 - Nhân viên vừa đổi sang tiền mặt mà khách đã kịp trả ZaloPay: đơn ghi nhận ZaloPay, trạm 1 không thu tiền lần nữa.
 
@@ -283,8 +285,8 @@ Xem database bằng TablePlus/DBeaver: host `localhost`, port `5433` (đổi t�
 ## 7. Chạy test
 
 Có 2 lớp kiểm thử:
-- **Test API của từng service** (pytest, 99 test: auth 14 · menu 25 · order 30 · payment 18 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
-- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 97 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
+- **Test API của từng service** (pytest, 106 test: auth 14 · menu 25 · order 37 · payment 18 · feedback 12): chạy bằng SQLite trong bộ nhớ nên **không cần Postgres hay Docker**. Cần Python 3.12+.
+- **Kiểm tra hệ thống thật** (`scripts/smoke_test.py`, 126 bước) và **phân quyền database** (`scripts/check-db-isolation.sh`): chạy với Docker đang bật, xem [mục 3.4](#34-build-và-chạy).
 
 ```bash
 cd services/payment-service
@@ -362,7 +364,10 @@ Mỗi service có tài khoản PostgreSQL riêng. `docker exec -it drivethru_pos
 Bắt buộc ghi lý do (thiếu thì trả `422`). Metric `negative_reviews_total` tăng theo từng cửa hàng và hiện ở Grafana, admin xem chi tiết ở tab Đánh giá.
 
 **Sao không thu tiền ngay khi đặt trên web?**
-Tiền chỉ thu ở trạm 1, khi khách đã có mặt, rồi đơn mới vào bếp. Nhờ vậy món không bị làm sẵn rồi nguội khi khách tới trễ, cửa hàng không mất nguyên liệu cho đơn khách bỏ, và hủy đơn không bao giờ phải hoàn tiền.
+Tiền chỉ thu ở trạm 1, khi khách đã có mặt, rồi đơn mới vào bếp. Nhờ vậy món không bị làm sẵn rồi nguội khi khách tới trễ, cửa hàng không mất nguyên liệu cho đơn khách bỏ, và khách hủy đơn không phải hoàn tiền.
+
+**Đơn đã trả tiền mà bếp hết nguyên liệu thì sao?**
+Bếp bấm "Không làm được món" trên đúng đơn đó (trước hay sau Bắt đầu làm đều được, miễn chưa Món đã xong). Trạm 1 gọi số điện thoại của đơn và ghi khách chọn đổi món, bỏ món hay hủy đơn; trạm 1 ghi là có hiệu lực ngay vì lỗi do cửa hàng, không bắt khách chờ quản lý duyệt, và mọi lần sửa đều nằm trong lịch sử đơn. Bếp phải bấm "Đã xem thay đổi" mới bấm xong được, để không làm sai món. Tiền chênh lệch trạm 2 thu / trả bằng tiền mặt (bảng `order_issues`, cột `orders.settle_amount`).
 
 **Xe tới mà món chưa xong thì có làm kẹt làn không?**
 Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" khách mới được mời ra trạm 2, nên trạm 2 lúc nào cũng giao được ngay.

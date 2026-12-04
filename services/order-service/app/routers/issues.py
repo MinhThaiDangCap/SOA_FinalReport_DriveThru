@@ -1,0 +1,319 @@
+"""Bếp không làm được món trong đơn ĐÃ THANH TOÁN (hết nguyên liệu, rơi, hỏng máy...).
+
+1. Bếp bấm "Không làm được món" trên phiếu (đơn chờ làm hoặc đang làm, chưa xong).
+   Các món khác vẫn làm; đơn chưa được bấm "Món đã xong" tới khi xử lý xong.
+2. Trạm 1 thấy đơn trong hộp "Đơn cần gọi khách", gọi số điện thoại của đơn và ghi lại
+   khách chọn: đổi sang món khác / bỏ món / hủy cả đơn. Trạm 1 ghi là có hiệu lực ngay
+   (lỗi do cửa hàng, không bắt khách chờ quản lý duyệt); mọi lần sửa đều ghi lịch sử.
+3. Bếp thấy nhãn "ĐÃ SỬA", in lại phiếu, bấm "Đã xem thay đổi".
+4. Trạm 2 thu thêm / trả lại phần chênh lệch bằng tiền mặt khi giao món
+   (đơn bị hủy thì trạm 2 trả lại toàn bộ tiền), kể cả đơn đã trả bằng ZaloPay.
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.estimate import PACKING_MINUTES, lock_station, order_prep_minutes
+from app.menu_client import get_menu_items
+from app.models import (
+    Coupon,
+    IssueResolution,
+    IssueStatus,
+    Order,
+    OrderIssue,
+    OrderItem,
+    OrderStatus,
+)
+from app.routers.orders import (
+    ensure_station,
+    get_order_or_404,
+    log_note,
+    refresh_kitchen,
+    station_of,
+)
+from app.schemas import IssueCreate, IssueResolve, OrderOut
+from app.security import require_roles
+from app.state_machine import change_status
+
+router = APIRouter(prefix="/api/orders", tags=["order-issues"])
+
+S = OrderStatus
+IN_KITCHEN = (S.CONFIRMED.value, S.PREPARING.value)
+
+
+def money(v: int) -> str:
+    return f"{abs(v):,}đ".replace(",", ".")
+
+
+def settle_text(amount: int) -> str:
+    if amount > 0:
+        return f"trạm 2 thu thêm {money(amount)}"
+    if amount < 0:
+        return f"trạm 2 trả lại {money(amount)}"
+    return "không chênh lệch tiền"
+
+
+def recompute_totals(db: Session, order: Order) -> None:
+    """Tính lại tiền đơn sau khi đổi / bỏ món. Mã giảm giá giữ nguyên cách giảm lúc đặt."""
+    order.subtotal = sum(i.unit_price * i.quantity for i in order.items)
+    discount = 0
+    if order.coupon_code:
+        coupon = db.scalar(select(Coupon).where(Coupon.code == order.coupon_code))
+        if coupon is None:
+            discount = order.discount_amount
+        elif coupon.discount_type == "PERCENT":
+            discount = order.subtotal * coupon.discount_value // 100
+        else:
+            discount = coupon.discount_value
+    order.discount_amount = min(discount, order.subtotal)
+    order.total_amount = order.subtotal - order.discount_amount
+    order.prep_minutes = order_prep_minutes([(i.prep_minutes, i.quantity) for i in order.items])
+
+
+def cancelled_unseen(db: Session, station_id: int) -> list[Order]:
+    """Đơn bị hủy vì hết món mà bếp chưa bấm "Đã xem thay đổi" (bếp phải bỏ món đang làm)."""
+    stmt = (
+        select(Order)
+        .join(OrderIssue)
+        .where(
+            Order.station_id == station_id,
+            Order.status == S.CANCELLED.value,
+            OrderIssue.status == IssueStatus.RESOLVED.value,
+            OrderIssue.kitchen_seen_at.is_(None),
+        )
+        .distinct()
+        .order_by(Order.id)
+    )
+    return list(db.scalars(stmt))
+
+
+# ---------- Bếp: không làm được một món ----------
+@router.post("/{order_id}/issues", response_model=OrderOut, status_code=201)
+def report_issue(
+    order_id: int,
+    payload: IssueCreate,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
+):
+    order = get_order_or_404(db, order_id, lock=True)
+    ensure_station(user, order)
+    if order.status not in IN_KITCHEN:
+        raise HTTPException(
+            status_code=409, detail="Chỉ báo được với đơn đang chờ làm hoặc đang làm (chưa xong)"
+        )
+    line = next((i for i in order.items if i.menu_item_id == payload.menu_item_id), None)
+    if line is None:
+        raise HTTPException(status_code=400, detail="Món này không có trong đơn")
+    if any(
+        i.menu_item_id == line.menu_item_id and i.status == IssueStatus.OPEN.value
+        for i in order.issues
+    ):
+        raise HTTPException(status_code=409, detail="Món này đã được báo, đang chờ trạm 1 gọi khách")
+
+    order.issues.append(
+        OrderIssue(
+            menu_item_id=line.menu_item_id,
+            item_name=line.item_name,
+            quantity=line.quantity,
+            note=payload.note,
+            reported_by=user["id"],
+        )
+    )
+    log_note(
+        order,
+        user["id"],
+        f"Bếp không làm được {line.quantity}× {line.item_name}"
+        + (f" ({payload.note})" if payload.note else "")
+        + ", chờ trạm 1 gọi khách",
+    )
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+# ---------- Trạm 1: các đơn cần gọi khách ----------
+@router.get("/station/issues", response_model=list[OrderOut])
+def station_issues(
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy cửa hàng trong token"),
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+):
+    station_id = station_of(user, station_id)
+    stmt = (
+        select(Order)
+        .join(OrderIssue)
+        .where(Order.status.in_(IN_KITCHEN), OrderIssue.status == IssueStatus.OPEN.value)
+        .distinct()
+        .order_by(Order.id)
+    )
+    if station_id is not None:
+        stmt = stmt.where(Order.station_id == station_id)
+    return db.scalars(stmt).all()
+
+
+# ---------- Trạm 1: ghi lựa chọn của khách ----------
+@router.post("/{order_id}/issues/{issue_id}/resolve", response_model=OrderOut)
+def resolve_issue(
+    order_id: int,
+    issue_id: int,
+    payload: IssueResolve,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+):
+    order = get_order_or_404(db, order_id)
+    ensure_station(user, order)
+    lock_station(db, order.station_id)          # đổi món làm thay đổi hàng đợi bếp
+    order = get_order_or_404(db, order_id, lock=True)
+
+    issue = next((i for i in order.issues if i.id == issue_id), None)
+    if issue is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy báo này trong đơn")
+    if issue.status != IssueStatus.OPEN.value:
+        raise HTTPException(status_code=409, detail="Báo này đã được xử lý")
+    if order.status not in IN_KITCHEN:
+        raise HTTPException(status_code=409, detail="Đơn đã xong hoặc đã hủy, không sửa được nữa")
+
+    line = next((i for i in order.items if i.menu_item_id == issue.menu_item_id), None)
+    if line is None:
+        raise HTTPException(status_code=409, detail="Món này không còn trong đơn")
+
+    now = datetime.now(timezone.utc)
+    paid = order.total_amount - order.settle_amount   # số tiền khách đã trả ở trạm 1
+    old_total = order.total_amount
+    extra = f" ({payload.note})" if payload.note else ""
+
+    if payload.action == IssueResolution.CANCEL_ORDER.value:
+        issue.price_diff = -old_total
+        order.settle_amount = -paid
+        for other in order.issues:              # các món khác đang chờ cũng coi như xong
+            if other.status == IssueStatus.OPEN.value:
+                other.status = IssueStatus.RESOLVED.value
+                other.resolution = IssueResolution.CANCEL_ORDER.value
+                other.resolved_by = user["id"]
+                other.resolved_at = now
+        change_status(
+            order, S.CANCELLED, user["id"],
+            f"Khách hủy đơn vì hết {issue.item_name}{extra}, {settle_text(order.settle_amount)}",
+        )
+    else:
+        if payload.action == IssueResolution.SWAP.value:
+            new_id = payload.replacement_item_id
+            if new_id == line.menu_item_id:
+                raise HTTPException(status_code=400, detail="Hãy chọn một món khác")
+            m = get_menu_items(order.station_id, [new_id]).get(new_id)
+            if m is None:
+                raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
+            if not m.get("available", True):
+                raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
+            same = next((i for i in order.items if i.menu_item_id == new_id), None)
+            if same is not None:                # khách đổi sang món đã có trong đơn: gộp dòng
+                same.quantity += line.quantity
+                order.items.remove(line)
+            else:
+                order.items.append(
+                    OrderItem(
+                        menu_item_id=new_id,
+                        item_name=m["name"],
+                        unit_price=m["price"],
+                        quantity=line.quantity,
+                        prep_minutes=m.get("prep_minutes", 3),
+                    )
+                )
+                order.items.remove(line)
+            issue.replacement_item_id = new_id
+            issue.replacement_name = m["name"]
+            what = f"đổi {line.quantity}× {issue.item_name} sang {m['name']}"
+            new_prep = m.get("prep_minutes", 3)
+        else:  # DROP
+            if len(order.items) == 1:
+                raise HTTPException(
+                    status_code=409, detail="Đơn chỉ còn món này: chọn đổi món hoặc hủy đơn"
+                )
+            order.items.remove(line)
+            what = f"bỏ {line.quantity}× {issue.item_name}"
+            new_prep = 0
+
+        recompute_totals(db, order)
+        issue.price_diff = order.total_amount - old_total
+        order.settle_amount = order.total_amount - paid
+        # Bếp đang làm dở: món mới bắt đầu làm từ bây giờ, giờ hẹn xong lùi lại nếu cần
+        if order.status == S.PREPARING.value and new_prep and order.estimated_ready_at:
+            start_new = now + timedelta(minutes=new_prep + PACKING_MINUTES)
+            current = order.estimated_ready_at
+            if current.tzinfo is None:
+                current = current.replace(tzinfo=timezone.utc)
+            order.estimated_ready_at = max(current, start_new)
+        log_note(
+            order, user["id"],
+            f"Trạm 1 gọi khách: {what}{extra}, {settle_text(issue.price_diff)}",
+        )
+
+    issue.status = IssueStatus.RESOLVED.value
+    issue.resolution = payload.action
+    issue.resolved_by = user["id"]
+    issue.resolved_at = now
+    refresh_kitchen(db, order.station_id)
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+# ---------- Bếp: đã xem đơn bị sửa ----------
+@router.post("/{order_id}/issues/ack", response_model=OrderOut)
+def acknowledge_changes(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
+):
+    order = get_order_or_404(db, order_id, lock=True)
+    ensure_station(user, order)
+    now = datetime.now(timezone.utc)
+    for issue in order.issues:
+        if issue.status == IssueStatus.RESOLVED.value and issue.kitchen_seen_at is None:
+            issue.kitchen_seen_at = now
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+# ---------- Trạm 2: đơn bị hủy cần trả lại tiền ----------
+@router.get("/station/refunds", response_model=list[OrderOut])
+def pending_refunds(
+    station_id: int | None = Query(default=None, description="Không dùng: luôn lấy cửa hàng trong token"),
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
+):
+    station_id = station_of(user, station_id)
+    stmt = select(Order).where(
+        Order.status == S.CANCELLED.value,
+        Order.settle_amount != 0,
+        Order.settled_at.is_(None),
+    )
+    if station_id is not None:
+        stmt = stmt.where(Order.station_id == station_id)
+    return db.scalars(stmt.order_by(Order.updated_at.asc(), Order.id.asc())).all()
+
+
+@router.post("/{order_id}/settle", response_model=OrderOut)
+def settle_cancelled(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
+):
+    """Trạm 2 đã trả lại tiền cho đơn bị hủy vì hết món.
+
+    Đơn được giao bình thường thì phần chênh lệch được ghi nhận lúc bấm "Đã giao".
+    """
+    order = get_order_or_404(db, order_id, lock=True)
+    ensure_station(user, order)
+    if order.status != S.CANCELLED.value or not order.settle_pending:
+        raise HTTPException(status_code=409, detail="Đơn này không có tiền cần trả lại")
+    order.settled_at = datetime.now(timezone.utc)
+    log_note(order, user["id"], f"Trạm 2 đã trả lại {money(order.settle_amount)} tiền mặt")
+    db.commit()
+    db.refresh(order)
+    return order

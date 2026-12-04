@@ -549,3 +549,139 @@ def test_admin_sees_totals_only_not_order_process(client):
     assert client.patch(f"/api/orders/{oid}/status", json={"status": "PREPARING"},
                         headers=admin).status_code == 403
     assert client.get("/api/orders/stats", headers=admin).status_code == 200
+
+
+# ---------- Bếp không làm được món trong đơn đã thanh toán ----------
+MANAGER1 = auth(50, "MANAGER", 1)
+TWO_ITEMS = {**BODY, "items": [{"menu_item_id": 1, "quantity": 2}, {"menu_item_id": 2, "quantity": 1}]}
+
+
+def report(client, oid, item_id=1, headers=KITCHEN1, note="Hết thịt bò"):
+    return client.post(f"/api/orders/{oid}/issues", json={"menu_item_id": item_id, "note": note},
+                       headers=headers)
+
+
+def resolve(client, oid, issue_id, action, replacement=None, headers=STAFF1):
+    body = {"action": action}
+    if replacement:
+        body["replacement_item_id"] = replacement
+    return client.post(f"/api/orders/{oid}/issues/{issue_id}/resolve", json=body, headers=headers)
+
+
+def test_kitchen_reports_issue_station1_sees_it(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    assert report(client, oid, headers=STAFF1).status_code == 403          # trạm 1 không báo thay bếp
+    assert report(client, oid, headers=auth(31, "KITCHEN", 2)).status_code == 403
+    assert report(client, oid, item_id=3).status_code == 400               # món không có trong đơn
+    r = report(client, oid)
+    assert r.status_code == 201
+    o = r.json()
+    assert o["open_issue_count"] == 1 and o["issues"][0]["quantity"] == 2
+    assert o["history"][-1]["note"] == "Bếp không làm được 2× Burger bò (Hết thịt bò), chờ trạm 1 gọi khách"
+    assert report(client, oid).status_code == 409                          # báo trùng
+
+    listed = client.get("/api/orders/station/issues", headers=STAFF1).json()
+    assert [x["id"] for x in listed] == [oid] and listed[0]["contact_phone"] == "0901234567"
+    assert client.get("/api/orders/station/issues", headers=auth(21, "STAFF", 2)).json() == []
+    assert client.get("/api/orders/station/issues", headers=KITCHEN1).status_code == 403
+
+    # Bếp vẫn bắt đầu làm các món khác, nhưng chưa được bấm xong
+    assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
+    r = set_status(client, oid, "READY", KITCHEN1)
+    assert r.status_code == 409 and "trạm 1" in r.json()["detail"]
+
+
+def test_issue_only_while_in_kitchen(client):
+    oid = place(client)["id"]
+    assert report(client, oid).status_code == 409                          # chưa thanh toán
+    oid = in_kitchen(client)
+    set_status(client, oid, "PREPARING", KITCHEN1)
+    set_status(client, oid, "READY", KITCHEN1)
+    assert report(client, oid).status_code == 409                          # đã xong
+
+
+def test_swap_item_cheaper_refund_at_station2(client):
+    oid = in_kitchen(client, TWO_ITEMS)                                    # 2×45k + 25k = 115k
+    set_status(client, oid, "PREPARING", KITCHEN1)
+    issue = report(client, oid).json()["issues"][0]["id"]
+    assert resolve(client, oid, issue, "SWAP", 4).status_code == 400       # món thay cũng hết
+    assert resolve(client, oid, issue, "SWAP", headers=STAFF1).status_code == 422
+    assert resolve(client, oid, issue, "SWAP", 3, headers=KITCHEN1).status_code == 403
+    r = resolve(client, oid, issue, "SWAP", 3)                             # đổi sang 2× Coca 15k
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert sorted((i["item_name"], i["quantity"]) for i in o["items"]) == [("Coca-Cola", 2), ("Khoai tây chiên", 1)]
+    assert o["total_amount"] == 55000 and o["settle_amount"] == -60000 and o["settle_pending"]
+    assert o["prep_minutes"] == 3 + 2
+    assert o["issues"][0]["resolution"] == "SWAP" and o["issues"][0]["price_diff"] == -60000
+    assert o["history"][-1]["note"] == ("Trạm 1 gọi khách: đổi 2× Burger bò sang Coca-Cola, "
+                                       "trạm 2 trả lại 60.000đ")
+    assert resolve(client, oid, issue, "DROP").status_code == 409          # đã xử lý
+    assert client.get("/api/orders/station/issues", headers=STAFF1).json() == []
+
+    # Bếp phải xem thay đổi trước khi bấm xong
+    assert set_status(client, oid, "READY", KITCHEN1).status_code == 409
+    kq = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
+    assert kq[0]["unseen_change_count"] == 1
+    assert client.post(f"/api/orders/{oid}/issues/ack", headers=KITCHEN1).json()["unseen_change_count"] == 0
+    assert set_status(client, oid, "READY", KITCHEN1).status_code == 200
+
+    # Trạm 2 giao món, ghi nhận đã trả lại tiền
+    done = set_status(client, oid, "COMPLETED", DELIVERY1).json()
+    assert done["settle_pending"] is False and done["settled_at"] is not None
+    assert done["history"][-1]["note"] == "Trạm 2 đã trả lại 60.000đ tiền mặt"
+
+
+def test_swap_to_more_expensive_and_merge_existing_line(client):
+    body = {**BODY, "items": [{"menu_item_id": 3, "quantity": 1}, {"menu_item_id": 2, "quantity": 1}]}
+    oid = in_kitchen(client, body)                                         # 15k + 25k = 40k
+    issue = report(client, oid, item_id=3).json()["issues"][0]["id"]
+    o = resolve(client, oid, issue, "SWAP", 2).json()                      # Coca -> thêm 1 khoai
+    assert [(i["item_name"], i["quantity"]) for i in o["items"]] == [("Khoai tây chiên", 2)]
+    assert o["total_amount"] == 50000 and o["settle_amount"] == 10000
+
+
+def test_drop_item_and_cannot_drop_last_item(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    issue = report(client, oid, item_id=2).json()["issues"][0]["id"]
+    o = resolve(client, oid, issue, "DROP").json()
+    assert [i["item_name"] for i in o["items"]] == ["Burger bò"]
+    assert o["total_amount"] == 90000 and o["settle_amount"] == -25000
+
+    oid = in_kitchen(client)
+    issue = report(client, oid).json()["issues"][0]["id"]
+    assert resolve(client, oid, issue, "DROP").status_code == 409
+
+
+def test_cancel_paid_order_refund_at_station2_and_kitchen_sees_it(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    set_status(client, oid, "PREPARING", KITCHEN1)
+    first = report(client, oid).json()
+    report(client, oid, item_id=2)
+    issue = first["issues"][0]["id"]
+    o = resolve(client, oid, issue, "CANCEL_ORDER").json()
+    assert o["status"] == "CANCELLED" and o["settle_amount"] == -115000
+    assert all(i["status"] == "RESOLVED" for i in o["issues"])
+    # Khách / trạm 1 vẫn không tự hủy được đơn đã thanh toán bằng nút hủy thường
+    oid2 = in_kitchen(client)
+    assert client.post(f"/api/orders/{oid2}/cancel", headers=STAFF1).status_code == 409
+
+    kq = client.get("/api/orders/kitchen", headers=KITCHEN1).json()
+    assert kq[0]["id"] == oid and kq[0]["status"] == "CANCELLED"
+    client.post(f"/api/orders/{oid}/issues/ack", headers=KITCHEN1)
+    assert oid not in [x["id"] for x in client.get("/api/orders/kitchen", headers=KITCHEN1).json()]
+
+    refunds = client.get("/api/orders/station/refunds", headers=DELIVERY1).json()
+    assert [x["id"] for x in refunds] == [oid]
+    assert client.post(f"/api/orders/{oid}/settle", headers=STAFF1).status_code == 403
+    r = client.post(f"/api/orders/{oid}/settle", headers=DELIVERY1)
+    assert r.status_code == 200 and r.json()["history"][-1]["note"] == "Trạm 2 đã trả lại 115.000đ tiền mặt"
+    assert client.post(f"/api/orders/{oid}/settle", headers=DELIVERY1).status_code == 409
+    assert client.get("/api/orders/station/refunds", headers=DELIVERY1).json() == []
+
+
+def test_customer_sees_issue_on_own_order(client):
+    oid = in_kitchen(client)
+    report(client, oid)
+    o = client.get(f"/api/orders/{oid}", headers=CUSTOMER).json()
+    assert o["open_issue_count"] == 1 and o["issues"][0]["item_name"] == "Burger bò"

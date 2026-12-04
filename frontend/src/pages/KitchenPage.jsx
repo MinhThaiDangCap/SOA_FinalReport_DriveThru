@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { errorMessage } from '../api/client.js'
-import { getStations } from '../api/menu.js'
-import { getKitchenQueue, updateOrderStatus } from '../api/staff.js'
+import { getStations, reportSoldOut } from '../api/menu.js'
+import { ackOrderChanges, getKitchenQueue, reportOrderIssue, updateOrderStatus } from '../api/staff.js'
+import { beep } from '../beep.js'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import KitchenSoldOutPanel from '../components/KitchenSoldOutPanel.jsx'
 import Icon from '../components/Icon.jsx'
 import LicensePlate from '../components/LicensePlate.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { formatDuration, formatTime, minutesUntil } from '../format.js'
+import { formatDuration, formatPrice, formatTime, minutesUntil } from '../format.js'
 
 const POLL_MS = 5000
 const AGING_MINUTES = 10 // khớp order-service: chờ quá 10 phút thì được đẩy lên đầu
@@ -115,27 +117,86 @@ function printTicket(orderId) {
   window.open(`/kitchen/print/${orderId}`, '_blank', 'noopener')
 }
 
-function KitchenTicket({ order, index, busy, onAction }) {
+const RESOLUTION_TEXT = {
+  SWAP: (i) => `Đổi ${i.quantity}× ${i.item_name} → ${i.replacement_name}`,
+  DROP: (i) => `Bỏ ${i.quantity}× ${i.item_name}`,
+  CANCEL_ORDER: () => 'Khách hủy cả đơn',
+}
+
+/** Đơn vừa bị hủy vì hết món: bếp bỏ các món đang làm rồi bấm "Đã xem". */
+function CancelledTicket({ order, busy, onAck }) {
+  return (
+    <li className="ticket ticket-cancelled">
+      <div className="ticket-head">
+        <span className="pickup-chip">Mã {order.pickup_code}</span>
+        <LicensePlate value={order.license_plate} size="sm" />
+      </div>
+      <div className="ticket-flag flag-cancelled">
+        <Icon name="x" size={16} /> ĐÃ HỦY · khách hủy vì hết món, ngừng làm đơn này
+      </div>
+      <ul className="ticket-items">
+        {order.items.map((i) => (
+          <li key={i.menu_item_id} className="item-struck">
+            <strong>{i.quantity}×</strong> {i.item_name}
+          </li>
+        ))}
+      </ul>
+      <div className="ticket-actions">
+        <button type="button" className="btn btn-small" disabled={busy} onClick={() => onAck(order)}>
+          Đã xem, bỏ đơn
+        </button>
+      </div>
+    </li>
+  )
+}
+
+function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
   const preparing = order.status === 'PREPARING'
   const left = order.estimated_ready_at ? minutesUntil(order.estimated_ready_at) : null
   const k = kind(order)
+  const openIssues = order.issues.filter((i) => i.status === 'OPEN')
+  const unseen = order.issues.filter((i) => i.status === 'RESOLVED' && !i.kitchen_seen_at)
+  const blocked = openIssues.length > 0
+  const cls = [
+    'ticket',
+    preparing && 'ticket-arrived',
+    k === 'late' && 'ticket-late-wait',
+    openIssues.length && 'ticket-soldout',
+    unseen.length && 'ticket-changed',
+  ].filter(Boolean).join(' ')
   return (
-    <li id={`kt-${order.id}`} className={`ticket${preparing ? ' ticket-arrived' : ''}${k === 'late' ? ' ticket-late-wait' : ''}`}>
+    <li id={`kt-${order.id}`} className={cls}>
       <div className="ticket-head">
         <span className="pickup-chip">
           {index + 1}. Mã {order.pickup_code}
         </span>
+        {unseen.length > 0 && <span className="changed-badge">ĐÃ SỬA</span>}
         <LicensePlate value={order.license_plate} size="sm" />
       </div>
       <div className={`ticket-flag flag-${k}`}>
         <Icon name={FLAG[k].icon} size={16} /> {FLAG[k].text(order)}
       </div>
+      {openIssues.length > 0 && (
+        <div className="ticket-flag flag-soldout">
+          <Icon name="alert" size={16} /> Chờ trạm 1 gọi khách đổi món · làm tiếp các món còn lại
+        </div>
+      )}
+      {unseen.length > 0 && (
+        <div className="ticket-flag flag-changed">
+          <Icon name="alert" size={16} />{' '}
+          {unseen.map((i) => RESOLUTION_TEXT[i.resolution](i)).join(' · ')} · in lại phiếu
+        </div>
+      )}
       <ul className="ticket-items">
-        {order.items.map((i) => (
-          <li key={i.menu_item_id}>
-            <strong>{i.quantity}×</strong> {i.item_name}
-          </li>
-        ))}
+        {order.items.map((i) => {
+          const issue = openIssues.find((x) => x.menu_item_id === i.menu_item_id)
+          return (
+            <li key={i.menu_item_id} className={issue ? 'item-struck' : undefined}>
+              <strong>{i.quantity}×</strong> {i.item_name}
+              {issue && <span className="item-soldout-tag">Không làm được</span>}
+            </li>
+          )
+        })}
       </ul>
       <div className="ticket-meta">
         Vào bếp {formatDuration(waited(order))} trước
@@ -151,10 +212,23 @@ function KitchenTicket({ order, index, busy, onAction }) {
       </div>
       <div className="ticket-actions">
         <button type="button" className="btn btn-ghost btn-small" onClick={() => printTicket(order.id)}>
-          <Icon name="printer" size={16} /> In phiếu
+          <Icon name="printer" size={16} /> {unseen.length ? 'In lại phiếu' : 'In phiếu'}
         </button>
-        {preparing ? (
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => onAction(order, 'READY')}>
+        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onIssue(order)}>
+          Không làm được món
+        </button>
+        {unseen.length > 0 ? (
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => onAck(order)}>
+            Đã xem thay đổi
+          </button>
+        ) : preparing ? (
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={busy || blocked}
+            title={blocked ? 'Chờ trạm 1 gọi khách đổi món' : undefined}
+            onClick={() => onAction(order, 'READY')}
+          >
             Đã dán phiếu · Món đã xong
           </button>
         ) : (
@@ -167,12 +241,62 @@ function KitchenTicket({ order, index, busy, onAction }) {
   )
 }
 
+/** Hộp "Không làm được món": chọn món trong đơn, ghi lý do, kèm báo hết món cho quản lý. */
+function IssueDialog({ order, busy, onSend, onCancel }) {
+  const reported = new Set(order.issues.filter((i) => i.status === 'OPEN').map((i) => i.menu_item_id))
+  const choices = order.items.filter((i) => !reported.has(i.menu_item_id))
+  const [itemId, setItemId] = useState(choices[0]?.menu_item_id ?? null)
+  const [note, setNote] = useState('')
+  const [alsoSoldOut, setAlsoSoldOut] = useState(true)
+  return (
+    <ConfirmDialog
+      title={`Mã ${order.pickup_code}: không làm được món nào?`}
+      confirmLabel="Báo trạm 1 gọi khách"
+      confirmDisabled={!itemId}
+      busy={busy}
+      onConfirm={() => onSend(order, choices.find((i) => i.menu_item_id === itemId), note.trim(), alsoSoldOut)}
+      onCancel={onCancel}
+    >
+      {choices.length === 0 ? (
+        <p>Các món của đơn này đều đã được báo, đang chờ trạm 1 gọi khách.</p>
+      ) : (
+        <>
+          <p>Trạm 1 sẽ gọi khách ({order.contact_phone}) để đổi món, bỏ món hoặc hủy đơn. Các món khác vẫn làm bình thường.</p>
+          <div className="issue-choices">
+            {choices.map((i) => (
+              <label key={i.menu_item_id} className="radio-row">
+                <input
+                  type="radio"
+                  name="issue-item"
+                  checked={itemId === i.menu_item_id}
+                  onChange={() => setItemId(i.menu_item_id)}
+                />
+                {i.quantity}× {i.item_name} · {formatPrice(i.unit_price * i.quantity)}
+              </label>
+            ))}
+          </div>
+          <label className="field">
+            Lý do (không bắt buộc)
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ví dụ: hết bò, rơi gà" />
+          </label>
+          <label className="radio-row">
+            <input type="checkbox" checked={alsoSoldOut} onChange={(e) => setAlsoSoldOut(e.target.checked)} />
+            Món này đã hết hẳn: gửi luôn báo hết món cho quản lý
+          </label>
+        </>
+      )}
+    </ConfirmDialog>
+  )
+}
+
 function KitchenQueue() {
   const [orders, setOrders] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [notice, setNotice] = useState('')
   const [autoPrint, setAutoPrint] = useState(false)
+  const [issueFor, setIssueFor] = useState(null)
   const printed = useRef(null)
+  const seenChanges = useRef(null)
 
   const load = useCallback(async () => {
     try {
@@ -185,6 +309,10 @@ function KitchenQueue() {
           if (autoPrint) printTicket(o.id)
         }
       })
+      // Kêu "ting" khi trạm 1 vừa sửa một đơn (đổi / bỏ món, khách hủy)
+      const changed = list.filter((o) => o.unseen_change_count > 0).map((o) => `${o.id}:${o.unseen_change_count}`)
+      if (seenChanges.current !== null && changed.some((c) => !seenChanges.current.has(c))) beep()
+      seenChanges.current = new Set(changed)
       setOrders(list)
       setNotice('')
     } catch (err) {
@@ -213,13 +341,46 @@ function KitchenQueue() {
     }
   }
 
+  async function sendIssue(order, item, note, alsoSoldOut) {
+    setBusyId(order.id)
+    setNotice('')
+    try {
+      await reportOrderIssue(order.id, item.menu_item_id, note)
+      if (alsoSoldOut) {
+        // Báo hết món cho quản lý; món đã được báo / đã tắt thì bỏ qua lỗi
+        await reportSoldOut(order.station_id, item.menu_item_id, note).catch(() => {})
+      }
+      setIssueFor(null)
+      await load()
+    } catch (err) {
+      setNotice(`Mã ${order.pickup_code}: ${errorMessage(err)}`)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function ack(order) {
+    setBusyId(order.id)
+    try {
+      await ackOrderChanges(order.id)
+      await load()
+    } catch (err) {
+      setNotice(`Mã ${order.pickup_code}: ${errorMessage(err)}`)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   if (orders === null) return <div className="state">Đang tải hàng đợi bếp...</div>
+
+  const cancelled = orders.filter((o) => o.status === 'CANCELLED')
+  const queue = orders.filter((o) => o.status !== 'CANCELLED')
 
   return (
     <div className="board-wrap">
       <div className="board-bar">
         <span>
-          {orders.length} đơn đã thanh toán · thứ tự gợi ý: đơn đang làm, đơn chờ quá {AGING_MINUTES} phút,
+          {queue.length} đơn đã thanh toán · thứ tự gợi ý: đơn đang làm, đơn chờ quá {AGING_MINUTES} phút,
           rồi đơn nhanh trước (bếp vẫn tự chọn đơn để làm)
         </span>
         <label className="auto-print">
@@ -228,19 +389,37 @@ function KitchenQueue() {
         </label>
       </div>
       {notice && <div className="form-error" role="alert">{notice}</div>}
-      <KitchenHints orders={orders} />
-      {orders.length === 0 ? (
-        <p className="board-empty">Chưa có đơn nào cần làm.</p>
-      ) : (
+      {cancelled.length > 0 && (
         <ul className="ticket-list ticket-grid">
-          {orders.map((o, i) => (
-            <KitchenTicket key={o.id} order={o} index={i} busy={busyId === o.id} onAction={act} />
+          {cancelled.map((o) => (
+            <CancelledTicket key={o.id} order={o} busy={busyId === o.id} onAck={ack} />
           ))}
         </ul>
       )}
+      <KitchenHints orders={queue} />
+      {queue.length === 0 ? (
+        <p className="board-empty">Chưa có đơn nào cần làm.</p>
+      ) : (
+        <ul className="ticket-list ticket-grid">
+          {queue.map((o, i) => (
+            <KitchenTicket
+              key={o.id}
+              order={o}
+              index={i}
+              busy={busyId === o.id}
+              onAction={act}
+              onIssue={setIssueFor}
+              onAck={ack}
+            />
+          ))}
+        </ul>
+      )}
+      {issueFor && (
+        <IssueDialog order={issueFor} busy={busyId === issueFor.id} onSend={sendIssue} onCancel={() => setIssueFor(null)} />
+      )}
       <p className="muted station-tip">
         Làm xong: dán phiếu lên túi, đặt ở cửa sổ trạm 2 rồi bấm "Món đã xong". Khách sẽ được mời
-        ra trạm 2.
+        ra trạm 2. Hết nguyên liệu giữa chừng: bấm "Không làm được món", trạm 1 sẽ gọi khách.
       </p>
     </div>
   )
@@ -251,7 +430,7 @@ const TABS = [
   { key: 'menu', label: 'Báo hết món' },
 ]
 
-/** Màn hình bếp: chỉ thấy chi nhánh của tài khoản bếp. */
+/** Màn hình bếp: chỉ thấy cửa hàng của tài khoản bếp. */
 export default function KitchenPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState('queue')
@@ -268,7 +447,7 @@ export default function KitchenPage() {
   if (!stationId) {
     return (
       <div className="state">
-        <p>Tài khoản bếp chưa được gán chi nhánh. Hãy liên hệ quản trị viên.</p>
+        <p>Tài khoản bếp chưa được gán cửa hàng. Hãy liên hệ quản trị viên.</p>
       </div>
     )
   }
@@ -278,7 +457,7 @@ export default function KitchenPage() {
       <header className="dash-head">
         <div>
           <p className="dash-eyebrow">Bếp · {user?.full_name}</p>
-          <h1>{stationName || `Chi nhánh #${stationId}`}</h1>
+          <h1>{stationName || `Cửa hàng #${stationId}`}</h1>
         </div>
         <div className="dash-live-pill">
           <span className="live-dot" /> Tự cập nhật mỗi 5 giây

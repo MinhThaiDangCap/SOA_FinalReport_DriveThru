@@ -273,6 +273,63 @@ def main():
     expect(api, "Admin không thu tiền mặt -> 403", "POST", "/api/payments/cash/confirm", 403,
            token=admin, body={"order_id": oid})
 
+    print("\n12. Bếp không làm được món trong đơn đã thanh toán: trạm 1 gọi khách, trạm 2 thu / trả")
+    other = next((i for i in items if i["id"] != item["id"]), None)
+    check("Menu có ít nhất 2 món còn hàng để thử đổi món", other is not None, items)
+
+    def paid_order(qty):
+        o = place(qty)
+        expect(api, "Nhận đơn", "POST", f"/api/orders/{o['id']}/check-in", 200,
+               token=staff, body={"payment_method": "CASH"})
+        expect(api, "Thu tiền mặt", "POST", "/api/payments/cash/confirm", 200,
+               token=staff, body={"order_id": o["id"]})
+        return o
+
+    o = paid_order(2)
+    expect(api, "Bếp bắt đầu làm", "PATCH", f"/api/orders/{o['id']}/status", 200,
+           token=kitchen, body={"status": "PREPARING"})
+    expect(api, "Trạm 1 không báo thay bếp -> 403", "POST", f"/api/orders/{o['id']}/issues", 403,
+           token=staff, body={"menu_item_id": item["id"]})
+    rep = expect(api, "Bếp báo không làm được món", "POST", f"/api/orders/{o['id']}/issues", 201,
+                 token=kitchen, body={"menu_item_id": item["id"], "note": "Hết nguyên liệu"})
+    issue_id = rep["issues"][0]["id"]
+    expect(api, "Chưa xử lý thì bếp chưa bấm xong -> 409", "PATCH", f"/api/orders/{o['id']}/status",
+           409, token=kitchen, body={"status": "READY"})
+    calls = expect(api, "Trạm 1 thấy đơn cần gọi khách", "GET", "/api/orders/station/issues", 200,
+                   token=staff)
+    check("Có số điện thoại để gọi", any(x["id"] == o["id"] and x["contact_phone"] for x in calls), calls)
+    swapped = expect(api, "Trạm 1 ghi: khách đổi món", "POST",
+                     f"/api/orders/{o['id']}/issues/{issue_id}/resolve", 200, token=staff,
+                     body={"action": "SWAP", "replacement_item_id": other["id"]})
+    diff = (other["price"] - item["price"]) * 2
+    check(f"Đơn đổi sang {other['name']}, chênh lệch {diff}đ cho trạm 2",
+          [i["menu_item_id"] for i in swapped["items"]] == [other["id"]]
+          and swapped["settle_amount"] == diff, swapped)
+    expect(api, "Bếp phải xem thay đổi trước -> 409", "PATCH", f"/api/orders/{o['id']}/status", 409,
+           token=kitchen, body={"status": "READY"})
+    expect(api, "Bếp bấm Đã xem thay đổi", "POST", f"/api/orders/{o['id']}/issues/ack", 200, token=kitchen)
+    expect(api, "Bếp làm xong", "PATCH", f"/api/orders/{o['id']}/status", 200,
+           token=kitchen, body={"status": "READY"})
+    done = expect(api, "Trạm 2 giao, thu / trả chênh lệch", "PATCH", f"/api/orders/{o['id']}/status", 200,
+                  token=delivery, body={"status": "COMPLETED"})
+    check("Đã ghi nhận thu / trả chênh lệch", diff == 0 or done["settled_at"] is not None, done)
+
+    o = paid_order(1)
+    rep = expect(api, "Bếp báo không làm được (đơn thứ 2)", "POST", f"/api/orders/{o['id']}/issues", 201,
+                 token=kitchen, body={"menu_item_id": item["id"]})
+    cancelled = expect(api, "Trạm 1 ghi: khách hủy đơn", "POST",
+                       f"/api/orders/{o['id']}/issues/{rep['issues'][0]['id']}/resolve", 200,
+                       token=staff, body={"action": "CANCEL_ORDER"})
+    check("Đơn hủy, trả lại toàn bộ tiền", cancelled["status"] == "CANCELLED"
+          and cancelled["settle_amount"] == -item["price"], cancelled)
+    kq = expect(api, "Bếp thấy đơn vừa bị hủy", "GET", "/api/orders/kitchen", 200, token=kitchen)
+    check("Đơn hủy hiện trong bếp", any(x["id"] == o["id"] and x["status"] == "CANCELLED" for x in kq), kq)
+    expect(api, "Bếp đã xem", "POST", f"/api/orders/{o['id']}/issues/ack", 200, token=kitchen)
+    refunds = expect(api, "Trạm 2 thấy đơn cần trả tiền", "GET", "/api/orders/station/refunds", 200,
+                     token=delivery)
+    check("Có đơn vừa hủy", o["id"] in [x["id"] for x in refunds], refunds)
+    expect(api, "Trạm 2 đã trả lại tiền", "POST", f"/api/orders/{o['id']}/settle", 200, token=delivery)
+
     print(f"\nĐẠT: {passed} bước kiểm tra đều đúng.")
 
 

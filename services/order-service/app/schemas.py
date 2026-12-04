@@ -70,6 +70,24 @@ class StatusHistoryOut(BaseModel):
     changed_at: datetime
 
 
+class OrderIssueOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    menu_item_id: int
+    item_name: str
+    quantity: int
+    note: str | None
+    status: str                       # OPEN | RESOLVED
+    reported_at: datetime
+    resolution: str | None            # SWAP | DROP | CANCEL_ORDER
+    replacement_item_id: int | None
+    replacement_name: str | None
+    price_diff: int                   # + thu thêm, - trả lại
+    resolved_at: datetime | None
+    kitchen_seen_at: datetime | None
+
+
 class OrderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -96,6 +114,32 @@ class OrderOut(BaseModel):
     created_at: datetime
     items: list[OrderItemOut]
     history: list[StatusHistoryOut]
+    # Bếp không làm được món (xem OrderIssue)
+    issues: list[OrderIssueOut] = []
+    open_issue_count: int = 0         # còn món chờ trạm 1 gọi khách
+    unseen_change_count: int = 0      # đơn đã sửa, bếp chưa bấm "Đã xem thay đổi"
+    settle_amount: int = 0            # + trạm 2 thu thêm, - trạm 2 trả lại (tiền mặt)
+    settled_at: datetime | None = None
+    settle_pending: bool = False
+
+
+class IssueCreate(BaseModel):
+    """Bếp báo không làm được một món trong đơn đã thanh toán."""
+    menu_item_id: int = Field(gt=0)
+    note: str | None = Field(default=None, max_length=200)
+
+
+class IssueResolve(BaseModel):
+    """Trạm 1 gọi khách xong, ghi lại khách chọn gì."""
+    action: Literal["SWAP", "DROP", "CANCEL_ORDER"]
+    replacement_item_id: int | None = Field(default=None, gt=0)  # bắt buộc khi SWAP
+    note: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def check_swap(self):
+        if self.action == "SWAP" and self.replacement_item_id is None:
+            raise ValueError("Đổi món cần chọn món thay thế")
+        return self
     
 class StatusUpdate(BaseModel):
     # Bếp: PREPARING, READY. Trạm 2: COMPLETED.

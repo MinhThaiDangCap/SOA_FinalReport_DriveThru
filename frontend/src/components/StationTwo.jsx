@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { errorMessage } from '../api/client.js'
-import { getReadyOrders, updateOrderStatus } from '../api/staff.js'
-import { formatTime } from '../format.js'
+import { getReadyOrders, getRefunds, settleRefund, updateOrderStatus } from '../api/staff.js'
+import { formatPrice, formatTime } from '../format.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
 import LicensePlate from './LicensePlate.jsx'
 
 const POLL_MS = 5000
+
+/** Chênh lệch tiền do bếp không làm được món (trạm 1 đã đổi / bỏ món): + thu thêm, - trả lại. */
+function SettleChip({ amount, big }) {
+  if (!amount) return null
+  return (
+    <span className={`settle-chip ${amount > 0 ? 'settle-collect' : 'settle-refund'}${big ? ' settle-big' : ''}`}>
+      {amount > 0 ? `Thu thêm ${formatPrice(amount)}` : `Trả lại ${formatPrice(-amount)}`}
+    </span>
+  )
+}
 
 /**
  * Trạm 2 (trang tối giản, dùng được trên điện thoại / máy tính bảng):
@@ -16,6 +26,8 @@ const POLL_MS = 5000
  */
 export default function StationTwo() {
   const [orders, setOrders] = useState(null)
+  const [refunds, setRefunds] = useState([])
+  const [refundFor, setRefundFor] = useState(null)
   const [code, setCode] = useState('')
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -24,7 +36,9 @@ export default function StationTwo() {
 
   const load = useCallback(async () => {
     try {
-      setOrders(await getReadyOrders())
+      const [ready, cancelled] = await Promise.all([getReadyOrders(), getRefunds()])
+      setOrders(ready)
+      setRefunds(cancelled)
     } catch (err) {
       setNotice(errorMessage(err))
     }
@@ -51,7 +65,9 @@ export default function StationTwo() {
     setBusy(true)
     try {
       await updateOrderStatus(picked.id, 'COMPLETED', 'Trạm 2 đã giao món')
-      setDone(`Đã giao mã ${picked.pickup_code} cho xe ${picked.license_plate}.`)
+      const s = picked.settle_pending ? picked.settle_amount : 0
+      const money = s > 0 ? `, đã thu thêm ${formatPrice(s)}` : s < 0 ? `, đã trả lại ${formatPrice(-s)}` : ''
+      setDone(`Đã giao mã ${picked.pickup_code} cho xe ${picked.license_plate}${money}.`)
       setCode('')
       setPicked(null)
       await load()
@@ -59,6 +75,21 @@ export default function StationTwo() {
       setNotice(errorMessage(err))
       setPicked(null)
       await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refund() {
+    setBusy(true)
+    try {
+      await settleRefund(refundFor.id)
+      setDone(`Đã trả lại ${formatPrice(-refundFor.settle_amount)} cho xe ${refundFor.license_plate} (mã ${refundFor.pickup_code}).`)
+      setRefundFor(null)
+      await load()
+    } catch (err) {
+      setNotice(errorMessage(err))
+      setRefundFor(null)
     } finally {
       setBusy(false)
     }
@@ -84,6 +115,25 @@ export default function StationTwo() {
         </div>
       )}
 
+      {refunds.length > 0 && (
+        <section className="issue-box" role="alert">
+          <h3>
+            <Icon name="alert" size={20} /> Đơn bị hủy vì hết món, cần trả lại tiền ({refunds.length})
+          </h3>
+          <ul className="ready-list">
+            {refunds.map((o) => (
+              <li key={o.id}>
+                <button type="button" className="ready-card" onClick={() => setRefundFor(o)}>
+                  <strong className="pickup-code-sm">{o.pickup_code}</strong>
+                  <LicensePlate value={o.license_plate} size="md" />
+                  <SettleChip amount={o.settle_amount} big />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {orders === null ? (
         <div className="state">Đang tải...</div>
       ) : orders.length === 0 ? (
@@ -100,6 +150,7 @@ export default function StationTwo() {
                   {' · xong lúc '}
                   {formatTime(o.history.at(-1)?.changed_at)}
                 </span>
+                {o.settle_pending && <SettleChip amount={o.settle_amount} />}
               </button>
             </li>
           ))}
@@ -118,8 +169,31 @@ export default function StationTwo() {
         >
           <p>Nhìn camera: biển số xe phải là</p>
           <LicensePlate value={picked.license_plate} size="lg" />
+          {picked.settle_pending && (
+            <p>
+              Đơn đã được sửa vì bếp hết món:{' '}
+              <SettleChip amount={picked.settle_amount} big /> tiền mặt với khách rồi mới bấm "Đã giao".
+            </p>
+          )}
           <p className="muted">
             Túi có phiếu mã {picked.pickup_code} · {picked.items.map((i) => `${i.quantity}× ${i.item_name}`).join(', ')}
+          </p>
+        </ConfirmDialog>
+      )}
+      {refundFor && (
+        <ConfirmDialog
+          title={`Trả lại tiền đơn mã ${refundFor.pickup_code}`}
+          confirmLabel={`Đã trả ${formatPrice(-refundFor.settle_amount)}`}
+          cancelLabel="Chưa"
+          tone="success"
+          busy={busy}
+          onConfirm={refund}
+          onCancel={() => setRefundFor(null)}
+        >
+          <p>Khách đã hủy đơn vì cửa hàng hết món. Đối chiếu biển số:</p>
+          <LicensePlate value={refundFor.license_plate} size="lg" />
+          <p>
+            Trả lại <SettleChip amount={refundFor.settle_amount} big /> tiền mặt (kể cả khi khách đã trả bằng ZaloPay).
           </p>
         </ConfirmDialog>
       )}

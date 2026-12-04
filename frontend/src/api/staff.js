@@ -45,3 +45,30 @@ export const getStationReviews = (stationId, rating) =>
   client
     .get(`/reviews/stations/${stationId}`, { params: rating ? { rating } : {} })
     .then((r) => r.data)
+
+// ----- Bếp không làm được món trong đơn đã thanh toán -----
+/** Bếp báo không làm được một món của đơn (đơn chờ làm hoặc đang làm). */
+export const reportOrderIssue = (orderId, menuItemId, note) =>
+  client.post(`/orders/${orderId}/issues`, { menu_item_id: menuItemId, note: note || null }).then((r) => r.data)
+
+/** Bếp đã xem đơn bị sửa (đổi / bỏ món, hoặc đơn bị hủy). */
+export const ackOrderChanges = (orderId) =>
+  client.post(`/orders/${orderId}/issues/ack`).then((r) => r.data)
+
+/** Trạm 1: các đơn cần gọi khách đổi món. */
+export const getStationIssues = () => client.get('/orders/station/issues').then((r) => r.data)
+
+/** Trạm 1 ghi lựa chọn của khách: SWAP (kèm món thay) | DROP | CANCEL_ORDER. */
+export const resolveOrderIssue = (orderId, issueId, action, replacementItemId, note) =>
+  client
+    .post(`/orders/${orderId}/issues/${issueId}/resolve`, {
+      action,
+      replacement_item_id: replacementItemId || null,
+      note: note || null,
+    })
+    .then((r) => r.data)
+
+/** Trạm 2: đơn bị hủy vì hết món, cần trả lại tiền. */
+export const getRefunds = () => client.get('/orders/station/refunds').then((r) => r.data)
+
+export const settleRefund = (orderId) => client.post(`/orders/${orderId}/settle`).then((r) => r.data)

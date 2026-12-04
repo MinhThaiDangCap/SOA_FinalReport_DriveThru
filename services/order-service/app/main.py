@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app import models  # noqa: F401
 from app.database import Base, engine
-from app.routers import coupon_admin, internal, orders, reports
+from app.routers import coupon_admin, internal, issues, orders, reports
 
 
 @asynccontextmanager
@@ -28,6 +28,9 @@ async def lifespan(app: FastAPI):
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS hold_expires_at TIMESTAMPTZ",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ",
+            # Bếp không làm được món: trạm 2 thu thêm / trả lại phần chênh lệch
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS settle_amount INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_pickup "
             "ON orders (station_id, pickup_date, pickup_code)",
             "CREATE INDEX IF NOT EXISTS ix_orders_pickup_code ON orders (pickup_code)",
@@ -42,6 +45,7 @@ Instrumentator().instrument(app).expose(app)
 
 app.include_router(coupon_admin.router)  # phải đứng trước orders.router
 app.include_router(reports.router)
+app.include_router(issues.router)  # /station/issues phải đứng trước /{order_id}
 app.include_router(orders.router)
 app.include_router(internal.router)
 

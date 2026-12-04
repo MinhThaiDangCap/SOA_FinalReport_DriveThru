@@ -6,12 +6,13 @@ from app.models import Order, OrderStatus, OrderStatusHistory
 S = OrderStatus
 
 # Bảng chuyển trạng thái hợp lệ: từ trạng thái nào được sang trạng thái nào.
-# Chỉ hủy được khi khách CHƯA trả tiền (bếp chưa làm gì), nên không bao giờ phải hoàn tiền.
+# Khách / trạm 1 chỉ hủy được đơn CHƯA trả tiền. Đơn đã trả tiền chỉ bị hủy khi bếp không
+# làm được món và khách chọn hủy (trạm 1 ghi lại, trạm 2 trả lại tiền mặt).
 ALLOWED: dict[OrderStatus, set[OrderStatus]] = {
     S.HOLD: {S.AWAITING_PAYMENT, S.CANCELLED},           # trạm 1 nhận đơn / hủy
     S.AWAITING_PAYMENT: {S.CONFIRMED, S.CANCELLED},      # đã trả tiền -> vào bếp
-    S.CONFIRMED: {S.PREPARING},                          # bếp bắt đầu làm
-    S.PREPARING: {S.READY},                              # bếp làm xong, dán phiếu
+    S.CONFIRMED: {S.PREPARING, S.CANCELLED},             # bếp bắt đầu làm / hết món, khách hủy
+    S.PREPARING: {S.READY, S.CANCELLED},                 # bếp làm xong, dán phiếu
     S.READY: {S.COMPLETED},                              # trạm 2 giao món
     S.COMPLETED: set(),
     S.CANCELLED: set(),

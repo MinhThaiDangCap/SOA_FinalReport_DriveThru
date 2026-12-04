@@ -69,6 +69,10 @@ class Order(Base):
     estimated_ready_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Sửa đơn đã thanh toán do bếp không làm được món (xem OrderIssue):
+    # > 0: trạm 2 thu thêm tiền mặt, < 0: trạm 2 trả lại tiền mặt. settled_at: đã thu / trả xong
+    settle_amount: Mapped[int] = mapped_column(default=0, server_default="0")
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Cách làm cũ: lúc khách bấm "Tôi đã đến" (đơn mới không dùng)
     arrived_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -88,6 +92,27 @@ class Order(Base):
         cascade="all, delete-orphan",
         order_by="OrderStatusHistory.id",
     )
+    issues: Mapped[list["OrderIssue"]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderIssue.id",
+    )
+
+    @property
+    def open_issue_count(self) -> int:
+        return sum(1 for i in self.issues if i.status == IssueStatus.OPEN.value)
+
+    @property
+    def unseen_change_count(self) -> int:
+        """Số lần sửa đơn bếp chưa bấm "Đã xem thay đổi"."""
+        return sum(
+            1 for i in self.issues
+            if i.status == IssueStatus.RESOLVED.value and i.kitchen_seen_at is None
+        )
+
+    @property
+    def settle_pending(self) -> bool:
+        return self.settle_amount != 0 and self.settled_at is None
 
     @property
     def is_overdue(self) -> bool:
@@ -112,6 +137,50 @@ class OrderItem(Base):
     prep_minutes: Mapped[int] = mapped_column(default=3, server_default="3")  # snapshot
 
     order: Mapped["Order"] = relationship(back_populates="items")
+
+
+class IssueStatus(str, enum.Enum):
+    OPEN = "OPEN"          # bếp vừa báo, chờ trạm 1 gọi khách
+    RESOLVED = "RESOLVED"  # trạm 1 đã ghi lựa chọn của khách
+
+
+class IssueResolution(str, enum.Enum):
+    SWAP = "SWAP"                  # đổi sang món khác
+    DROP = "DROP"                  # bỏ món, trả lại tiền món đó
+    CANCEL_ORDER = "CANCEL_ORDER"  # hủy cả đơn, trả lại toàn bộ tiền
+
+
+class OrderIssue(Base):
+    """Bếp không làm được một món trong đơn ĐÃ THANH TOÁN (hết nguyên liệu, hỏng...).
+
+    Bếp báo -> trạm 1 gọi khách -> trạm 1 ghi lựa chọn (đổi món / bỏ món / hủy đơn)
+    -> bếp xem thay đổi -> trạm 2 thu thêm / trả lại phần chênh lệch bằng tiền mặt.
+    """
+
+    __tablename__ = "order_issues"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    menu_item_id: Mapped[int]                       # món bếp không làm được
+    item_name: Mapped[str] = mapped_column(String(100))
+    quantity: Mapped[int]
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default=IssueStatus.OPEN.value, index=True)
+    reported_by: Mapped[int | None] = mapped_column(nullable=True)   # tài khoản bếp
+    reported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    resolution: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    replacement_item_id: Mapped[int | None] = mapped_column(nullable=True)
+    replacement_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    price_diff: Mapped[int] = mapped_column(default=0)  # tiền đơn thay đổi (+ thu thêm, - trả lại)
+    resolved_by: Mapped[int | None] = mapped_column(nullable=True)   # nhân viên trạm 1
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kitchen_seen_at: Mapped[datetime | None] = mapped_column(  # bếp bấm "Đã xem thay đổi"
+        DateTime(timezone=True), nullable=True
+    )
+
+    order: Mapped["Order"] = relationship(back_populates="issues")
 
 
 class OrderStatusHistory(Base):
