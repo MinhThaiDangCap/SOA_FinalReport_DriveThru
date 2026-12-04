@@ -22,26 +22,10 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
 
 ## 1. Kiến trúc
 
-```
-                         ┌──────────────────────────────┐
-  Trình duyệt ──────────▶│  gateway (nginx + React)     │ :8080
-                         └──────────────┬───────────────┘
-                                        │ /api/...
-     ┌───────────────┬──────────────────┼────────────────┬──────────────────┐
-     ▼               ▼                  ▼                ▼                  ▼
- auth-service   menu-service      order-service    payment-service   feedback-service
-   :8001           :8002              :8003            :8004              :8005
-     │               │                  │                │                  │
-     └───────────────┴──────── PostgreSQL :5433 (5 database, 5 tài khoản riêng) ──┘
+![Kiến trúc microservice GoLane](docs/diagrams/png/13_kien_truc_microservice.png)
 
-  order-service ──▶ menu-service      (lấy giá món, kiểm tra còn hàng, số phút làm món, công suất bếp)
-  payment-service ─▶ order-service    (đã thu tiền mặt / ZaloPay ở trạm 1: đưa đơn vào bếp)
-  order-service ──▶ payment-service   (kiểm tra đơn đã thanh toán trước khi hủy)
-  feedback-service ─▶ order-service   (kiểm tra đơn đã hoàn thành)
-  payment-service ─▶ ZaloPay sandbox  (tạo đơn, nhận callback, tra cứu trạng thái)
+Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy trạng thái đơn) nằm trong [`docs/diagrams/GoLane_ThietKe.drawio`](docs/diagrams/GoLane_ThietKe.drawio) (14 trang) và ảnh PNG ở [`docs/diagrams/png/`](docs/diagrams/png/); giải thích chi tiết ở [`docs/THIET_KE_HE_THONG_USECASE_ERD.md`](docs/THIET_KE_HE_THONG_USECASE_ERD.md).
 
-  prometheus :9090 ──▶ grafana :3000
-```
 
 | Service | Cổng | Database | Chức năng |
 |---|---|---|---|
