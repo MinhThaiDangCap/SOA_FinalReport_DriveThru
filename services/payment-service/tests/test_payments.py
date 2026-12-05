@@ -46,7 +46,7 @@ def ctx(monkeypatch):
         calls["zalopay"].append((url, data))
         return FakeResp(calls[url.rsplit("/", 1)[-1]])
 
-    def fake_mark_paid(order_id, ref, method=None):
+    def fake_mark_paid(order_id, ref, method=None, amount=None):
         calls["paid"].append((order_id, ref))
         calls.setdefault("paid_method", []).append(method)
         return 200, {}

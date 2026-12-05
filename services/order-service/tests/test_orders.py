@@ -808,3 +808,62 @@ def test_customer_sees_issue_on_own_order(client):
     report(client, oid)
     o = client.get(f"/api/orders/{oid}", headers=CUSTOMER).json()
     assert o["open_issue_count"] == 1 and o["issues"][0]["item_name"] == "Burger bò"
+
+
+# ---------- Trạm 1 đổi / bỏ món của đơn CHƯA thanh toán (UC13) ----------
+from app import menu_client  # noqa: E402
+
+
+def edit(client, oid, item_id, lines=(), headers=STAFF1, note=None):
+    return client.post(f"/api/orders/{oid}/edit-item", headers=headers,
+                       json={"menu_item_id": item_id, "replacements": list(lines), "note": note})
+
+
+def sold_out(monkeypatch, item_id):
+    monkeypatch.setitem(menu_client.MOCK_ITEMS, item_id, {**menu_client.MOCK_ITEMS[item_id], "available": False})
+
+
+def test_unpaid_order_with_sold_out_item_must_be_edited_before_payment(client, monkeypatch):
+    oid = place(client, TWO_ITEMS)["id"]                                    # 2× Burger 45k + Khoai 25k
+    sold_out(monkeypatch, 1)
+    r = check_in(client, oid)
+    assert r.status_code == 409 and "Burger bò" in r.json()["detail"]
+    assert edit(client, oid, 1, [{"menu_item_id": 3, "quantity": 1}], headers=KITCHEN1).status_code == 403
+    assert edit(client, oid, 1, [{"menu_item_id": 4, "quantity": 1}]).status_code == 400   # cũng hết
+    r = edit(client, oid, 1, [{"menu_item_id": 3, "quantity": 2}, {"menu_item_id": 2, "quantity": 1}],
+             note="khách đồng ý")
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert sorted((i["item_name"], i["quantity"]) for i in o["items"]) == [("Coca-Cola", 2), ("Khoai tây chiên", 2)]
+    assert o["total_amount"] == 80000 and o["settle_amount"] == 0 and o["status"] == "HOLD"
+    assert o["history"][-1]["note"] == ("Trạm 1 sửa đơn theo yêu cầu khách: đổi 2× Burger bò sang 2× Coca-Cola, "
+                                       "1× Khoai tây chiên (khách đồng ý), tổng tiền 115.000đ → 80.000đ")
+    assert check_in(client, oid).status_code == 200
+    assert paid(client, oid).json()["status"] == "CONFIRMED"
+    assert edit(client, oid, 2).status_code == 409                          # đã trả tiền: dùng UC16
+
+
+def test_unpaid_order_drop_item(client):
+    oid = place(client, TWO_ITEMS)["id"]
+    o = edit(client, oid, 2).json()
+    assert [(i["item_name"], i["quantity"]) for i in o["items"]] == [("Burger bò", 2)]
+    assert o["total_amount"] == 90000
+    r = edit(client, oid, 1)
+    assert r.status_code == 409 and "hủy đơn" in r.json()["detail"]
+    assert edit(client, oid, 3).status_code == 400                          # món không có trong đơn
+
+
+def test_zalopay_paid_with_old_amount_after_edit(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(payment_client, "is_paid", lambda oid, sync=False: calls.append(sync) or False)
+    oid = place(client, TWO_ITEMS)["id"]
+    assert check_in(client, oid, "ZALOPAY").status_code == 200
+    o = edit(client, oid, 2).json()                                         # bỏ khoai: 115k -> 90k
+    assert calls == [True] and o["total_amount"] == 90000
+    # Khách trả giao dịch tạo trước khi sửa (115k): đơn vào bếp, trạm 2 trả lại 25k
+    r = client.post(f"/internal/orders/{oid}/payment-confirmed", headers=IK,
+                    json={"transaction_ref": "z1", "method": "ZALOPAY", "amount": 115000})
+    assert r.json()["status"] == "CONFIRMED"
+    o = client.get(f"/api/orders/{oid}", headers=STAFF1).json()
+    assert o["settle_amount"] == -25000 and o["settle_pending"]
+    assert "trạm 2 trả lại 25.000đ" in o["history"][-1]["note"]

@@ -7,6 +7,7 @@ import {
   cancelOrderByStaff,
   checkIn,
   confirmCash,
+  editUnpaidItem,
   getHolds,
   getStationIssues,
   lookupOrders,
@@ -78,7 +79,7 @@ function SoldOutAlert({ soldOut }) {
 }
 
 /** Thẻ đơn ở trạm 1: mã, biển số (đối chiếu với camera), SĐT, món, nút xử lý. */
-function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPlate }) {
+function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPlate, onEditItems }) {
   const awaiting = order.status === 'AWAITING_PAYMENT'
   const missing = order.items.filter((i) => soldOut[i.menu_item_id])
   return (
@@ -95,7 +96,14 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
       {missing.length > 0 && (
         <div className="ticket-flag flag-soldout">
           <Icon name="alert" size={18} /> Có món đang hết: {missing.map((i) => i.item_name).join(', ')} · mời khách
-          đổi món trước khi thu tiền
+          đổi hoặc bỏ món rồi mới thu tiền
+        </div>
+      )}
+      {missing.length > 0 && (
+        <div className="ticket-actions">
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => onEditItems(order)}>
+            Đổi / bỏ món đang hết
+          </button>
         </div>
       )}
       <ul className="ticket-items">
@@ -123,7 +131,8 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
               key={m.value}
               type="button"
               className="btn btn-small"
-              disabled={busy}
+              disabled={busy || missing.length > 0}
+              title={missing.length ? 'Đổi hoặc bỏ món đang hết trước khi thu tiền' : undefined}
               onClick={() => onCheckIn(order, m.value)}
             >
               <Icon name={m.icon} size={16} /> Tiếp nhận đơn · {m.title}
@@ -133,7 +142,13 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
       )}
       {awaiting && order.payment_method === 'CASH' && (
         <div className="ticket-actions">
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => onCash(order)}>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={busy || missing.length > 0}
+            title={missing.length ? 'Đổi hoặc bỏ món đang hết trước khi thu tiền' : undefined}
+            onClick={() => onCash(order)}
+          >
             Thu {formatPrice(order.total_amount)} · đưa vào bếp
           </button>
           <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onCheckIn(order, 'ZALOPAY')}>
@@ -153,6 +168,11 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
         <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onEditPlate(order)}>
           Sửa biển số
         </button>
+        {missing.length === 0 && (
+          <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onEditItems(order)}>
+            Sửa món
+          </button>
+        )}
         <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onCancel(order)}>
           Hủy đơn
         </button>
@@ -213,6 +233,77 @@ function IssueBox({ orders, onResolve }) {
   )
 }
 
+/** Các món còn hàng của cửa hàng, bỏ món đang hết / bếp vừa báo hết và món cần thay. */
+function useAvailableMenu(stationId, excludeId, soldOut = {}) {
+  const [menu, setMenu] = useState(null)
+  useEffect(() => {
+    getStationMenu(stationId)
+      .then((m) => setMenu(m.categories.flatMap((c) => c.items).filter((i) => i.available && i.id !== excludeId)))
+      .catch(() => setMenu([]))
+  }, [stationId, excludeId])
+  return menu && menu.filter((i) => !soldOut[i.id])
+}
+
+/** Dòng món thay thế đã chọn đủ: [{ item, qty }]. */
+function pickedRows(rows, menu) {
+  return rows
+    .map((r) => ({ item: menu?.find((m) => m.id === Number(r.id)), qty: Number(r.qty) }))
+    .filter((r) => r.item && r.qty >= 1 && r.qty <= 20)
+}
+
+/** Chọn một hoặc nhiều món thay thế, mỗi món một số lượng (dùng cho UC13 và UC16). */
+function SwapRows({ menu, rows, setRows, ready }) {
+  const setRow = (k, patch) => setRows((rs) => rs.map((r, i) => (i === k ? { ...r, ...patch } : r)))
+  return (
+    <div className="swap-rows">
+      {rows.map((r, k) => {
+        const m = menu?.find((x) => x.id === Number(r.id))
+        const qty = Number(r.qty) || 0
+        return (
+          <div className="swap-row" key={k}>
+            <select value={r.id} onChange={(e) => setRow(k, { id: e.target.value })} aria-label="Món thay thế">
+              <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
+              {(menu || []).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} · {formatPrice(x.price)}
+                </option>
+              ))}
+            </select>
+            <div className="qty-stepper" role="group" aria-label="Số lượng">
+              <button type="button" disabled={qty <= 1} onClick={() => setRow(k, { qty: qty - 1 })} aria-label="Bớt">
+                −
+              </button>
+              <span>{qty}</span>
+              <button type="button" disabled={qty >= 20} onClick={() => setRow(k, { qty: qty + 1 })} aria-label="Thêm">
+                +
+              </button>
+            </div>
+            <span className="swap-sub">{m ? formatPrice(m.price * qty) : ''}</span>
+            <button
+              type="button"
+              className="swap-remove"
+              disabled={rows.length === 1}
+              onClick={() => setRows((rs) => rs.filter((_, i) => i !== k))}
+              aria-label="Bỏ dòng này"
+              title="Bỏ dòng này"
+            >
+              ×
+            </button>
+          </div>
+        )
+      })}
+      {!ready && menu !== null && (
+        <p className="swap-hint">Chọn món cho từng dòng, hoặc bấm × để bỏ dòng còn trống.</p>
+      )}
+      {rows.length < 10 && (
+        <button type="button" className="swap-add" onClick={() => setRows((rs) => [...rs, { id: '', qty: 1 }])}>
+          + Thêm món khác
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** "Bếp không làm được 3× Burger bò" hoặc "Bếp chỉ làm được 2/3 Burger bò, thiếu 1". */
 function shortText(order, issue) {
   const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
@@ -220,10 +311,87 @@ function shortText(order, issue) {
   return `Bếp chỉ làm được ${line.quantity - issue.quantity}/${line.quantity} ${issue.item_name}, thiếu ${issue.quantity}`
 }
 
+/**
+ * UC13: đơn CHƯA thanh toán có món đang hết (hoặc khách muốn đổi): trạm 1 đổi món đó sang
+ * một / nhiều món khác, hoặc bỏ món. Chưa trả tiền nên chỉ tính lại tổng, thu đúng số mới.
+ */
+function EditItemDialog({ order, soldOut, stationId, busy, onConfirm, onCancel }) {
+  const first = order.items.find((i) => soldOut[i.menu_item_id]) || order.items[0]
+  const [itemId, setItemId] = useState(first.menu_item_id)
+  const line = order.items.find((i) => i.menu_item_id === itemId)
+  const [action, setAction] = useState('SWAP')
+  const [rows, setRows] = useState([{ id: '', qty: first.quantity }])
+  const [note, setNote] = useState('')
+  const menu = useAvailableMenu(stationId, itemId, soldOut)
+  const onlyItem = order.items.length === 1
+  const picked = pickedRows(rows, menu)
+  const swapReady = picked.length > 0 && picked.length === rows.length
+  const newTotal =
+    order.total_amount -
+    line.unit_price * line.quantity +
+    (action === 'SWAP' ? picked.reduce((s, r) => s + r.item.price * r.qty, 0) : 0)
+  const choose = (i) => {
+    setItemId(i.menu_item_id)
+    setRows([{ id: '', qty: i.quantity }])
+  }
+
+  return (
+    <ConfirmDialog
+      title={`Mã ${order.pickup_code}: sửa món trước khi thu tiền`}
+      confirmLabel="Lưu"
+      wide
+      confirmDisabled={(action === 'SWAP' && !swapReady) || (action === 'DROP' && onlyItem)}
+      busy={busy}
+      onConfirm={() =>
+        onConfirm(
+          itemId,
+          action === 'SWAP' ? picked.map((r) => ({ menu_item_id: r.item.id, quantity: r.qty })) : [],
+          note.trim(),
+        )
+      }
+      onCancel={onCancel}
+    >
+      <p>Đơn chưa trả tiền: sửa xong thì thu theo tổng tiền mới, không có tiền chênh lệch ở trạm 2.</p>
+      <div className="issue-choices">
+        {order.items.map((i) => (
+          <label key={i.menu_item_id} className="radio-row">
+            <input type="radio" name="edit-item" checked={itemId === i.menu_item_id} onChange={() => choose(i)} />
+            {i.quantity}× {i.item_name} · {formatPrice(i.unit_price * i.quantity)}
+            {soldOut[i.menu_item_id] && <span className="item-soldout-tag">Đang hết</span>}
+          </label>
+        ))}
+      </div>
+      <div className="issue-choices">
+        <label className="radio-row">
+          <input type="radio" name="edit-act" checked={action === 'SWAP'} onChange={() => setAction('SWAP')} />
+          Đổi {line.quantity}× {line.item_name} sang món khác (một hoặc nhiều món)
+        </label>
+        {action === 'SWAP' && <SwapRows menu={menu} rows={rows} setRows={setRows} ready={swapReady} />}
+        <label className="radio-row">
+          <input type="radio" name="edit-act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
+          Bỏ {line.quantity}× {line.item_name}
+          {onlyItem ? ' (đơn chỉ có món này: đổi món hoặc bấm "Hủy đơn")' : ''}
+        </label>
+      </div>
+      <label className="field">
+        Ghi chú (không bắt buộc)
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ví dụ: khách đổi vì hết bò" />
+      </label>
+      {(action === 'DROP' || swapReady) && (
+        <p>
+          <span className="settle-chip settle-collect">
+            Tổng mới khoảng {formatPrice(newTotal)} (đang là {formatPrice(order.total_amount)})
+          </span>
+        </p>
+      )}
+    </ConfirmDialog>
+  )
+}
+
 /** Trạm 1 ghi lựa chọn của khách: đổi món (sang một hoặc nhiều món) / bỏ món / hủy đơn. Có hiệu lực ngay. */
 function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   const [action, setAction] = useState('SWAP')
-  const [menu, setMenu] = useState(null)
+  const menu = useAvailableMenu(stationId, issue.menu_item_id)
   const [rows, setRows] = useState([{ id: '', qty: issue.quantity }])
   const [note, setNote] = useState('')
   const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
@@ -231,16 +399,7 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   const partial = line && missing < line.quantity
   const onlyItem = order.items.length === 1 && !partial
 
-  useEffect(() => {
-    getStationMenu(stationId)
-      .then((m) => setMenu(m.categories.flatMap((c) => c.items).filter((i) => i.available && i.id !== issue.menu_item_id)))
-      .catch(() => setMenu([]))
-  }, [stationId, issue.menu_item_id])
-
-  const setRow = (k, patch) => setRows((rs) => rs.map((r, i) => (i === k ? { ...r, ...patch } : r)))
-  const picked = rows
-    .map((r) => ({ item: menu?.find((m) => m.id === Number(r.id)), qty: Number(r.qty) }))
-    .filter((r) => r.item && r.qty >= 1 && r.qty <= 20)
+  const picked = pickedRows(rows, menu)
   const swapReady = picked.length > 0 && picked.length === rows.length
 
   const paid = order.total_amount - order.settle_amount
@@ -274,52 +433,7 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
           {partial ? `Đổi ${missing} phần thiếu sang món khác` : 'Đổi sang món khác'} (một hoặc nhiều món)
         </label>
         {action === 'SWAP' && (
-          <div className="swap-rows">
-            {rows.map((r, k) => {
-              const m = menu?.find((x) => x.id === Number(r.id))
-              const qty = Number(r.qty) || 0
-              return (
-                <div className="swap-row" key={k}>
-                  <select value={r.id} onChange={(e) => setRow(k, { id: e.target.value })} aria-label="Món thay thế">
-                    <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
-                    {(menu || []).map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name} · {formatPrice(x.price)}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="qty-stepper" role="group" aria-label="Số lượng">
-                    <button type="button" disabled={qty <= 1} onClick={() => setRow(k, { qty: qty - 1 })} aria-label="Bớt">
-                      −
-                    </button>
-                    <span>{qty}</span>
-                    <button type="button" disabled={qty >= 20} onClick={() => setRow(k, { qty: qty + 1 })} aria-label="Thêm">
-                      +
-                    </button>
-                  </div>
-                  <span className="swap-sub">{m ? formatPrice(m.price * qty) : ''}</span>
-                  <button
-                    type="button"
-                    className="swap-remove"
-                    disabled={rows.length === 1}
-                    onClick={() => setRows((rs) => rs.filter((_, i) => i !== k))}
-                    aria-label="Bỏ dòng này"
-                    title="Bỏ dòng này"
-                  >
-                    ×
-                  </button>
-                </div>
-              )
-            })}
-            {!swapReady && menu !== null && (
-              <p className="swap-hint">Chọn món cho từng dòng, hoặc bấm × để bỏ dòng còn trống.</p>
-            )}
-            {rows.length < 10 && (
-              <button type="button" className="swap-add" onClick={() => setRows((rs) => [...rs, { id: '', qty: 1 }])}>
-                + Thêm món khác
-              </button>
-            )}
-          </div>
+          <SwapRows menu={menu} rows={rows} setRows={setRows} ready={swapReady} />
         )}
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
@@ -360,6 +474,7 @@ export default function StationOne() {
   const [issues, setIssues] = useState([])
   const seenIssues = useRef(null)
   const [resolveFor, setResolveFor] = useState(null)
+  const [editFor, setEditFor] = useState(null)
   const [soldOut, setSoldOut] = useState({})
   const seenReports = useRef(null)
   const [query, setQuery] = useState('')
@@ -436,6 +551,7 @@ export default function StationOne() {
       setCancelFor(null)
       setPlateFor(null)
       setResolveFor(null)
+      setEditFor(null)
     }
   }
 
@@ -445,6 +561,7 @@ export default function StationOne() {
         method === 'CASH' ? `Mã ${o.pickup_code}: thu tiền mặt rồi bấm "Thu".` : `Mã ${o.pickup_code}: khách trả ZaloPay trên điện thoại.`),
     onCash: (o) => setCashFor(o),
     onCancel: (o) => setCancelFor(o),
+    onEditItems: (o) => setEditFor(o),
     onEditPlate: (o) => {
       setNewPlate(o.license_plate)
       setPlateFor(o)
@@ -507,6 +624,20 @@ export default function StationOne() {
         </p>
       )}
 
+      {editFor && (
+        <EditItemDialog
+          order={editFor}
+          soldOut={soldOut}
+          stationId={stationId}
+          busy={busyId === editFor.id}
+          onConfirm={(itemId, replacements, note) =>
+            run(editFor, async () => {
+              const o = await editUnpaidItem(editFor.id, itemId, replacements, note)
+              setDone(`Mã ${o.pickup_code}: đã sửa đơn, tổng mới ${formatPrice(o.total_amount)}. Giờ tiếp nhận đơn và thu tiền.`)
+            })}
+          onCancel={() => setEditFor(null)}
+        />
+      )}
       {resolveFor && (
         <ResolveDialog
           order={resolveFor.order}

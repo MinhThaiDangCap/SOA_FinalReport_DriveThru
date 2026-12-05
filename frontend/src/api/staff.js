@@ -70,6 +70,12 @@ export const resolveOrderIssue = (orderId, issueId, action, replacements, note) 
     })
     .then((r) => r.data)
 
+/** Trạm 1 sửa món của đơn chưa thanh toán: đổi sang các món khác, hoặc bỏ (replacements rỗng). */
+export const editUnpaidItem = (orderId, menuItemId, replacements, note) =>
+  client
+    .post(`/orders/${orderId}/edit-item`, { menu_item_id: menuItemId, replacements, note: note || null })
+    .then((r) => r.data)
+
 /** Trạm 2: đơn bị hủy vì hết món, cần trả lại tiền. */
 export const getRefunds = () => client.get('/orders/station/refunds').then((r) => r.data)
 
