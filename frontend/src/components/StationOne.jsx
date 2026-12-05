@@ -337,13 +337,14 @@ function EditItemDialog({ order, soldOut, stationId, busy, onConfirm, onCancel }
 
   return (
     <ConfirmDialog
-      title={`Mã ${order.pickup_code}: sửa món trước khi thu tiền`}
-      confirmLabel="Lưu"
+      title={`Mã ${order.pickup_code}: khách chọn gì?`}
+      confirmLabel={action === 'CANCEL' ? 'Hủy đơn' : 'Lưu'}
       wide
       confirmDisabled={(action === 'SWAP' && !swapReady) || (action === 'DROP' && onlyItem)}
       busy={busy}
       onConfirm={() =>
         onConfirm(
+          action,
           itemId,
           action === 'SWAP' ? picked.map((r) => ({ menu_item_id: r.item.id, quantity: r.qty })) : [],
           note.trim(),
@@ -351,7 +352,11 @@ function EditItemDialog({ order, soldOut, stationId, busy, onConfirm, onCancel }
       }
       onCancel={onCancel}
     >
-      <p>Đơn chưa trả tiền: sửa xong thì thu theo tổng tiền mới, không có tiền chênh lệch ở trạm 2.</p>
+      <p>
+        {order.status === 'HOLD' ? 'Khách chưa tới trạm 1: gọi' : 'Hỏi khách tại trạm, hoặc gọi'}{' '}
+        <strong>{order.contact_phone || 'khách'}</strong> rồi ghi lựa chọn: đổi món, bỏ món hay hủy đơn. Đơn chưa
+        trả tiền nên sửa xong thu theo tổng tiền mới (trang đơn trên điện thoại khách cũng cập nhật ngay).
+      </p>
       <div className="issue-choices">
         {order.items.map((i) => (
           <label key={i.menu_item_id} className="radio-row">
@@ -370,14 +375,18 @@ function EditItemDialog({ order, soldOut, stationId, busy, onConfirm, onCancel }
         <label className="radio-row">
           <input type="radio" name="edit-act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
           Bỏ {line.quantity}× {line.item_name}
-          {onlyItem ? ' (đơn chỉ có món này: đổi món hoặc bấm "Hủy đơn")' : ''}
+          {onlyItem ? ' (đơn chỉ có món này: đổi món hoặc hủy đơn)' : ''}
+        </label>
+        <label className="radio-row">
+          <input type="radio" name="edit-act" checked={action === 'CANCEL'} onChange={() => setAction('CANCEL')} />
+          Khách hủy cả đơn (chưa trả tiền nên không phải hoàn tiền)
         </label>
       </div>
       <label className="field">
         Ghi chú (không bắt buộc)
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ví dụ: khách đổi vì hết bò" />
       </label>
-      {(action === 'DROP' || swapReady) && (
+      {(action === 'DROP' || (action === 'SWAP' && swapReady)) && (
         <p>
           <span className="settle-chip settle-collect">
             Tổng mới khoảng {formatPrice(newTotal)} (đang là {formatPrice(order.total_amount)})
@@ -630,10 +639,15 @@ export default function StationOne() {
           soldOut={soldOut}
           stationId={stationId}
           busy={busyId === editFor.id}
-          onConfirm={(itemId, replacements, note) =>
+          onConfirm={(action, itemId, replacements, note) =>
             run(editFor, async () => {
+              if (action === 'CANCEL') {
+                await cancelOrderByStaff(editFor.id)
+                setDone(`Đã hủy đơn mã ${editFor.pickup_code} theo lựa chọn của khách.`)
+                return
+              }
               const o = await editUnpaidItem(editFor.id, itemId, replacements, note)
-              setDone(`Mã ${o.pickup_code}: đã sửa đơn, tổng mới ${formatPrice(o.total_amount)}. Giờ tiếp nhận đơn và thu tiền.`)
+              setDone(`Mã ${o.pickup_code}: đã sửa đơn, tổng mới ${formatPrice(o.total_amount)}. Thu tiền khi khách tới trạm 1.`)
             })}
           onCancel={() => setEditFor(null)}
         />
