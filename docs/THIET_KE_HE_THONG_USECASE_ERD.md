@@ -93,7 +93,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | UC01 Đăng nhập | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | UC02 Đăng ký tài khoản | ✔ | | | | | |
-| UC03 Xem cửa hàng và thời gian chờ | ✔ | | | | | |
+| UC03 Xem danh sách cửa hàng | ✔ | | | | | |
 | UC04 Xem thực đơn | ✔ | | | | | |
 | UC05 Đặt món trước | ✔ | | | | | |
 | UC06 Áp dụng mã giảm giá | ✔ | | | | | |
@@ -138,7 +138,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 |---|---|---|---|---|
 | **UC01** | Đăng nhập | Tất cả | `auth-service` | Mật khẩu băm `bcrypt`; cấp JWT (`sub`, `role`, `station_id`) và refresh token. Tài khoản bị khóa không đăng nhập được. |
 | **UC02** | Đăng ký tài khoản | Khách hàng | `auth-service` | Đăng ký công khai luôn là `CUSTOMER`. Tài khoản nhân viên do quản lý cửa hàng (UC28) hoặc quản trị viên (UC36) tạo. |
-| **UC03** | Xem cửa hàng và thời gian chờ | Khách hàng | `menu-service`, `order-service`, `feedback-service` | Danh sách cửa hàng đang mở, giờ mở cửa, điểm đánh giá, số đơn đang chờ và **số phút chờ ước tính** (giả sử bếp làm 2 đơn cùng lúc, xếp các đơn đã thanh toán vào chỗ rảnh sớm nhất + một đơn điển hình 7 phút). |
+| **UC03** | Xem danh sách cửa hàng | Khách hàng | `menu-service`, `order-service`, `feedback-service` | Danh sách cửa hàng, giờ mở cửa, điểm đánh giá và số đơn đang chờ bếp (chỉ là con số đếm, hệ thống **không** đoán trước số phút chờ cho đơn chưa đặt). |
 | **UC04** | Xem thực đơn | Khách hàng | `menu-service` | Món theo danh mục, món đã tắt tại cửa hàng hiện "Hết món" và không chọn được. |
 | **UC05** | Đặt món trước | Khách hàng | `order-service`, `menu-service` | Nhập biển số, số điện thoại, chọn tới trong 15 / 30 / 45 phút. Giá, số phút làm và tình trạng món lấy từ `menu-service`. Đơn ở `HOLD`, nhận **mã nhận món**. Giữ đơn tới giờ hẹn + 10 phút. **Chưa thu tiền.** |
 | **UC06** | Áp dụng mã giảm giá | Khách hàng | `order-service` | Mã `PERCENT` / `FIXED` còn hạn, chưa bị tắt cho cả chuỗi hoặc tại cửa hàng đó; giảm không vượt tiền hàng. |

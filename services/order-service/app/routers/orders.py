@@ -19,12 +19,10 @@ from app.coupons import apply_coupon
 from app.database import get_db
 from app.estimate import (
     KITCHEN_STATUSES,
-    TYPICAL_ORDER_MINUTES,
     lock_station,
     order_prep_minutes,
     recompute_station,
     start_preparing,
-    wait_minutes_for_new_order,
 )
 from app.menu_client import get_menu_items
 from app.models import Order, OrderItem, OrderStatus, OrderStatusHistory
@@ -35,7 +33,7 @@ from app.schemas import (
     OrderOut,
     PlateUpdate,
     StationOrderStats,
-    StationWaitTime,
+    StationQueue,
     StatusUpdate,
 )
 from app.security import get_current_user, require_roles
@@ -373,26 +371,15 @@ def station_queue(
 
 
 # ---------- Công khai: độ đông của từng cửa hàng (trang chủ) ----------
-@router.get("/wait-times", response_model=list[StationWaitTime])
-def wait_times(db: Session = Depends(get_db)):
-    """Không cần đăng nhập, chỉ trả số lượng, không lộ thông tin đơn.
-
-    estimated_minutes = thời gian chờ tới lượt trong bếp + một đơn điển hình,
-    tính từ lúc khách trả tiền ở trạm 1.
-    """
+@router.get("/queue-counts", response_model=list[StationQueue])
+def queue_counts(db: Session = Depends(get_db)):
+    """Không cần đăng nhập, chỉ trả số đơn đang chờ bếp của từng cửa hàng, không lộ thông tin đơn."""
     rows = db.execute(
         select(Order.station_id, func.count(Order.id))
         .where(Order.status.in_(KITCHEN_STATUSES))
         .group_by(Order.station_id)
     ).all()
-    return [
-        StationWaitTime(
-            station_id=station_id,
-            queue_count=count,
-            estimated_minutes=wait_minutes_for_new_order(db, station_id) + TYPICAL_ORDER_MINUTES,
-        )
-        for station_id, count in rows
-    ]
+    return [StationQueue(station_id=station_id, queue_count=count) for station_id, count in rows]
 
 
 # ---------- Nhân viên / bếp / admin: đơn đã xong gần đây ----------
