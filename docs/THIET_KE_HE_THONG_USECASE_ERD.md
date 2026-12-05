@@ -66,7 +66,7 @@ Mọi tác nhân đều dùng **UC01 Đăng nhập** (khách hàng còn có **UC
 
 ![Use case vận hành cửa hàng](diagrams/png/03_usecase_van_hanh_cua_hang.png)
 
-Mỗi use case vận hành chỉ do đúng vai trò của trạm đó làm. Quản lý cửa hàng và quản trị viên **không** có các use case này (API trả `403`); quản lý chỉ xem lại từng đơn qua UC27, UC28.
+Mỗi use case vận hành chỉ do đúng vai trò của trạm đó làm. Quản lý cửa hàng và quản trị viên **không** có các use case này (API trả `403`); quản lý chỉ **xem** đơn của cả 3 trạm (UC27) và đơn trễ (UC28), không bấm thay.
 
 Hủy đơn có hai use case khác nhau: **UC08** khách tự hủy trên app trước khi thanh toán; **UC17** nhân viên trạm 1 hủy đơn quá giờ hẹn sau khi gọi điện và khách xác nhận không tới.
 
@@ -119,7 +119,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC24 Thu / trả tiền chênh lệch | | | | CH | | |
 | UC25 Duyệt báo hết món của bếp | | | | | CH | |
 | UC26 Bật / tắt món tại cửa hàng mình | | | | | CH | |
-| UC27 Theo dõi hành trình đơn | | | | | CH | |
+| UC27 Theo dõi đơn ở 3 trạm (chỉ xem, kèm hành trình từng đơn) | | | | | CH | |
 | UC28 Xem đơn trễ: nhận trễ, làm quá giờ hẹn (kèm từng đơn) | | | | | CH | |
 | UC29 Xem doanh thu, số đơn của cửa hàng mình | | | | | CH | |
 | UC30 Xem đánh giá của cửa hàng mình | | CH | | | CH | |
@@ -165,7 +165,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC24** | Thu / trả tiền chênh lệch | Nhân viên trạm 2 | `order-service` | Đơn đã sửa: thẻ đơn và hộp giao món hiện "Thu thêm X" / "Trả lại X"; bấm Đã giao là ghi nhận đã thu / trả (`settled_at`). Đơn bị hủy: hộp "cần trả lại tiền", trả lại toàn bộ rồi bấm Đã trả. Luôn bằng **tiền mặt**, kể cả đơn trả ZaloPay. |
 | **UC25** | Duyệt báo hết món của bếp | Quản lý cửa hàng | `menu-service` | Chỉ báo của cửa hàng mình. Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
 | **UC26** | Bật / tắt món tại cửa hàng mình | Quản lý cửa hàng | `menu-service` | Đổi `station_item_availability.is_available` của cửa hàng mình. Tắt món thì các báo hết món đang chờ của món đó tự được duyệt. Bếp không có quyền này. |
-| **UC27** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt món trước → tiếp nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
+| **UC27** | Theo dõi đơn ở 3 trạm (chỉ xem, kèm hành trình từng đơn) | Quản lý cửa hàng | `order-service` | Bảng đơn của cửa hàng mình chia 3 cột: trạm 1 (chờ tiếp nhận / thanh toán), bếp (đã trả tiền / đang làm), trạm 2 (chờ giao), kèm đơn vừa xong / bị hủy; tự tải lại, có chuông báo đơn mới và xe tới. **Chỉ xem**: không có nút Bắt đầu làm / Món đã xong / Đã giao (API chuyển trạng thái trả `403`). Bấm "Xem hành trình đơn" để xem từ `order_status_history`: đặt món trước → tiếp nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
 | **UC28** | Xem đơn trễ: nhận trễ, làm quá giờ hẹn (kèm từng đơn) | Quản lý cửa hàng | `order-service` | Hai loại trễ, số liệu tổng **và từng đơn** của cửa hàng mình. **Nhận trễ**: từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ; ghi giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao. **Làm quá giờ hẹn**: bếp đã bắt đầu làm nhưng bấm Món đã xong muộn hơn giờ hẹn với khách (giờ bắt đầu + số phút làm đơn) từ 1 phút trở lên, kể cả đơn đang làm đã qua giờ hẹn; ghi số phút trễ. Không cần bảng mới: tính từ `estimated_ready_at` và `order_status_history`. |
 | **UC29** | Xem doanh thu, số đơn của cửa hàng mình | Quản lý cửa hàng | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá của cửa hàng mình. |
 | **UC30** | Xem đánh giá của cửa hàng mình | Nhân viên trạm 1, Quản lý cửa hàng | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) của cửa hàng mình. |
