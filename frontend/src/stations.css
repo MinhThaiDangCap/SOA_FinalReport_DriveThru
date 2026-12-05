@@ -351,11 +351,11 @@
   font-size: 14px;
 }
 .hint-late {
-  border-color: #fca5a5;
-  background: #fef2f2;
+  border-color: #fdba74;
+  background: #fff7ed;
 }
 .hint-late h3 {
-  color: #b91c1c;
+  color: #9a3412;
 }
 .hint-late.hint-empty {
   border-color: var(--line);
@@ -371,9 +371,11 @@
 .hint-fast h3 {
   color: #15803d;
 }
+/* Nhận trễ = cam, làm quá giờ hẹn = đỏ (flag-overdue trong dashboard.css), giống bảng của quản lý */
 .ticket-flag.flag-late {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #ffedd5;
+  color: #9a3412;
+  align-items: flex-start;
 }
 .ticket-flag.flag-fast {
   background: #dcfce7;
@@ -384,7 +386,7 @@
   color: var(--ink);
 }
 .ticket-late-wait {
-  border: 2px solid #f87171;
+  border: 2px solid #fb923c;
 }
 @keyframes ticket-flash {
   0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
@@ -392,4 +394,44 @@
 }
 .ticket-flash {
   animation: ticket-flash 0.6s ease 2;
+}
+
+/* Tab lọc phiếu bếp */
+.kitchen-views {
+  margin-top: 4px;
+}
+.station-chip .chip-late-start,
+.station-chip .chip-overdue {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.station-chip .chip-late-start {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.station-chip .chip-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.station-chip.chip-attention:not(.on) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.board-wrap .station-tip {
+  margin-top: 16px;
+}
+
+/* Tab lọc đơn trạm 1: tab có việc gấp được tô màu khi chưa chọn */
+.station-chip.chip-overdue:not(.on) {
+  border-color: #f87171;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.station-chip.chip-soldout:not(.on) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
 }

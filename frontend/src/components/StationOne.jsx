@@ -88,9 +88,18 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
         <span className="pickup-chip">Mã {order.pickup_code}</span>
         <LicensePlate value={order.license_plate} size="md" />
       </div>
-      {order.is_overdue && (
+      {awaiting && (
         <div className="ticket-flag">
-          <Icon name="clock" size={18} /> Quá hạn giữ ({formatTime(order.hold_expires_at)}) · gọi {order.contact_phone}
+          <Icon name="car" size={18} /> Xe đang ở quầy · chờ thanh toán
+        </div>
+      )}
+      {order.is_overdue && (
+        <div className="ticket-flag flag-overdue">
+          <Icon name="clock" size={18} />
+          <span>
+            <strong>Quá giờ hẹn tới</strong> ({formatTime(order.hold_expires_at)}) · gọi {order.contact_phone}, khách
+            không tới thì hủy đơn
+          </span>
         </div>
       )}
       {missing.length > 0 && (
@@ -478,10 +487,36 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
  * Trạm 1: khách đọc mã, nhân viên tìm đơn, nhìn camera đối chiếu biển số,
  * khách trả tiền mặt (thu tại trạm) hoặc ZaloPay (trên điện thoại khách) -> đơn vào bếp.
  */
+/** Đơn có món đang hết (bếp vừa báo hoặc đã tắt): phải đổi / bỏ món trước khi thu tiền. */
+function hasSoldOut(order, soldOut) {
+  return order.items.some((i) => soldOut[i.menu_item_id])
+}
+
+// Tab lọc đơn đặt trước ở trạm 1. Xe đang ở quầy (đã tiếp nhận, chờ trả tiền) mỗi lúc chỉ có
+// một nên không cần tab riêng: đơn đó luôn đứng đầu ở mọi tab.
+const atCounter = (o) => o.status === 'AWAITING_PAYMENT'
+const VIEWS = [
+  { key: 'all', label: 'Tất cả', match: () => true },
+  { key: 'coming', label: 'Chờ khách tới', match: (o) => o.status === 'HOLD' && !o.is_overdue },
+  { key: 'overdue', label: 'Quá giờ hẹn tới', match: (o) => o.status === 'HOLD' && o.is_overdue },
+  { key: 'soldout', label: 'Có món hết', match: (o, soldOut) => hasSoldOut(o, soldOut) },
+]
+const VIEW_KEY = 'station1_view'
+
+function savedView() {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    return VIEWS.some((x) => x.key === v) ? v : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
 export default function StationOne() {
   const { user } = useAuth()
   const stationId = user?.station_id
   const [holds, setHolds] = useState(null)
+  const [view, setView] = useState(savedView)
   const [issues, setIssues] = useState([])
   const seenIssues = useRef(null)
   const [resolveFor, setResolveFor] = useState(null)
@@ -582,6 +617,22 @@ export default function StationOne() {
   const list = results ?? holds ?? []
   const atStation = list.filter((o) => ['HOLD', 'AWAITING_PAYMENT'].includes(o.status))
   const others = results ? results.filter((o) => !['HOLD', 'AWAITING_PAYMENT'].includes(o.status)) : []
+  // Đang tìm theo mã / biển số thì hiện hết kết quả, không lọc theo tab
+  const current = (!results && VIEWS.find((v) => v.key === view)) || VIEWS[0]
+  const shown = [
+    ...atStation.filter(atCounter),
+    ...atStation.filter((o) => !atCounter(o) && current.match(o, soldOut)),
+  ]
+  const countOf = (v) => atStation.filter((o) => !atCounter(o) && v.match(o, soldOut)).length
+
+  function pickView(key) {
+    setView(key)
+    try {
+      localStorage.setItem(VIEW_KEY, key)
+    } catch {
+      // trình duyệt chặn lưu: vẫn đổi tab, chỉ không nhớ lần sau
+    }
+  }
 
   return (
     <div className="board-wrap">
@@ -616,15 +667,40 @@ export default function StationOne() {
         </div>
       )}
 
+      {!results && holds !== null && (
+        <div className="station-filter station1-views" role="tablist" aria-label="Lọc đơn trạm 1">
+          {VIEWS.map((v) => {
+            const count = countOf(v)
+            const alert = count > 0 && (v.key === 'overdue' || v.key === 'soldout')
+            return (
+              <button
+                key={v.key}
+                type="button"
+                role="tab"
+                aria-selected={view === v.key}
+                className={`station-chip${view === v.key ? ' on' : ''}${alert ? ` chip-${v.key}` : ''}`}
+                onClick={() => pickView(v.key)}
+              >
+                {v.label} <span className="badge">{count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {holds === null ? (
         <div className="state">Đang tải đơn...</div>
-      ) : atStation.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p className="board-empty">
-          {results ? 'Không có đơn đang chờ khớp với mã / biển số này.' : 'Chưa có đơn nào đang giữ chỗ.'}
+          {results
+            ? 'Không có đơn đang chờ khớp với mã / biển số này.'
+            : atStation.length === 0
+              ? 'Chưa có đơn nào đang giữ chỗ.'
+              : `Không có đơn nào ở mục "${current.label}".`}
         </p>
       ) : (
         <ul className="ticket-list ticket-grid">
-          {atStation.map((o) => (
+          {shown.map((o) => (
             <HoldCard key={o.id} order={o} soldOut={soldOut} busy={busyId === o.id} {...handlers} />
           ))}
         </ul>
