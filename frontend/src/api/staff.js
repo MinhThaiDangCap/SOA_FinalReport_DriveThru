@@ -58,12 +58,12 @@ export const ackOrderChanges = (orderId) =>
 /** Trạm 1: các đơn cần gọi khách đổi món. */
 export const getStationIssues = () => client.get('/orders/station/issues').then((r) => r.data)
 
-/** Trạm 1 ghi lựa chọn của khách: SWAP (kèm món thay) | DROP | CANCEL_ORDER. */
-export const resolveOrderIssue = (orderId, issueId, action, replacementItemId, note) =>
+/** Trạm 1 ghi lựa chọn của khách: SWAP (kèm các món thay [{menu_item_id, quantity}]) | DROP | CANCEL_ORDER. */
+export const resolveOrderIssue = (orderId, issueId, action, replacements, note) =>
   client
     .post(`/orders/${orderId}/issues/${issueId}/resolve`, {
       action,
-      replacement_item_id: replacementItemId || null,
+      replacements: action === 'SWAP' ? replacements : null,
       note: note || null,
     })
     .then((r) => r.data)

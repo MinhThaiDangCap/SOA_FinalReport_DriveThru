@@ -61,7 +61,7 @@ function IssueNotice({ order }) {
   const done = (order.issues || []).filter((i) => i.status === 'RESOLVED')
   if (open.length === 0 && done.length === 0) return null
   const text = {
-    SWAP: (i) => `Đã đổi ${i.quantity} × ${i.item_name} sang ${i.replacement_name}`,
+    SWAP: (i) => `Đã đổi ${i.quantity}× ${i.item_name} sang ${i.replacement_name}`,
     DROP: (i) => `Đã bỏ ${i.quantity} × ${i.item_name}`,
     CANCEL_ORDER: () => 'Đơn đã được hủy theo lựa chọn của bạn',
   }

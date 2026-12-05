@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI):
             # Bếp không làm được món: trạm 2 thu thêm / trả lại phần chênh lệch
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS settle_amount INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ",
+            # Đổi món hết sang nhiều món: tên món thay thế dài hơn
+            "ALTER TABLE order_issues ALTER COLUMN replacement_name TYPE VARCHAR(400)",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_pickup "
             "ON orders (station_id, pickup_date, pickup_code)",
             "CREATE INDEX IF NOT EXISTS ix_orders_pickup_code ON orders (pickup_code)",

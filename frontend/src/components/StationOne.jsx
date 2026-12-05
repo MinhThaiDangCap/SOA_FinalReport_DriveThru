@@ -213,11 +213,11 @@ function IssueBox({ orders, onResolve }) {
   )
 }
 
-/** Trạm 1 ghi lựa chọn của khách: đổi món / bỏ món / hủy đơn. Có hiệu lực ngay. */
+/** Trạm 1 ghi lựa chọn của khách: đổi món (sang một hoặc nhiều món) / bỏ món / hủy đơn. Có hiệu lực ngay. */
 function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   const [action, setAction] = useState('SWAP')
   const [menu, setMenu] = useState(null)
-  const [replacement, setReplacement] = useState('')
+  const [rows, setRows] = useState([{ id: '', qty: issue.quantity }])
   const [note, setNote] = useState('')
   const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
   const onlyItem = order.items.length === 1
@@ -228,11 +228,17 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
       .catch(() => setMenu([]))
   }, [stationId, issue.menu_item_id])
 
-  const picked = menu?.find((m) => m.id === Number(replacement))
+  const setRow = (k, patch) => setRows((rs) => rs.map((r, i) => (i === k ? { ...r, ...patch } : r)))
+  const picked = rows
+    .map((r) => ({ item: menu?.find((m) => m.id === Number(r.id)), qty: Number(r.qty) }))
+    .filter((r) => r.item && r.qty >= 1 && r.qty <= 20)
+  const swapReady = picked.length > 0 && picked.length === rows.length
+
   const paid = order.total_amount - order.settle_amount
   // Ước tính (chưa tính lại mã giảm giá %); số chính xác do máy chủ tính khi lưu
   let diff = null
-  if (action === 'SWAP' && picked && line) diff = (picked.price - line.unit_price) * line.quantity
+  if (action === 'SWAP' && swapReady && line)
+    diff = picked.reduce((s, r) => s + r.item.price * r.qty, 0) - line.unit_price * line.quantity
   if (action === 'DROP' && line) diff = -line.unit_price * line.quantity
   if (action === 'CANCEL_ORDER') diff = -paid
 
@@ -240,32 +246,61 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
     <ConfirmDialog
       title={`Mã ${order.pickup_code}: khách chọn gì?`}
       confirmLabel="Lưu, báo bếp"
-      confirmDisabled={(action === 'SWAP' && !picked) || (action === 'DROP' && onlyItem)}
+      confirmDisabled={(action === 'SWAP' && !swapReady) || (action === 'DROP' && onlyItem)}
       busy={busy}
-      onConfirm={() => onConfirm(action, picked?.id, note.trim())}
+      onConfirm={() =>
+        onConfirm(action, picked.map((r) => ({ menu_item_id: r.item.id, quantity: r.qty })), note.trim())
+      }
       onCancel={onCancel}
     >
       <p>
-        Bếp không làm được <strong>{issue.quantity}× {issue.item_name}</strong>. Gọi{' '}
-        <strong>{order.contact_phone}</strong> rồi ghi lại lựa chọn của khách. Lưu là bếp thấy ngay.
+        Bếp không làm được <strong>{issue.quantity}× {issue.item_name}</strong>
+        {issue.note ? <> ({issue.note})</> : null}. Gọi <strong>{order.contact_phone}</strong> rồi ghi lại
+        lựa chọn của khách. Lưu là bếp thấy ngay.
       </p>
       <div className="issue-choices">
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'SWAP'} onChange={() => setAction('SWAP')} />
-          Đổi sang món khác (cùng số lượng {issue.quantity})
+          Đổi sang món khác (một hoặc nhiều món)
         </label>
         {action === 'SWAP' && (
-          <label className="field">
-            Món thay thế
-            <select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
-              <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
-              {(menu || []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} · {formatPrice(m.price)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="swap-rows">
+            {rows.map((r, k) => (
+              <div className="swap-row" key={k}>
+                <select value={r.id} onChange={(e) => setRow(k, { id: e.target.value })} aria-label="Món thay thế">
+                  <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
+                  {(menu || []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} · {formatPrice(m.price)}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={r.qty}
+                  onChange={(e) => setRow(k, { qty: e.target.value })}
+                  aria-label="Số lượng"
+                />
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    onClick={() => setRows((rs) => rs.filter((_, i) => i !== k))}
+                    aria-label="Bỏ dòng này"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+            {rows.length < 10 && (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setRows((rs) => [...rs, { id: '', qty: 1 }])}>
+                + Thêm món
+              </button>
+            )}
+          </div>
         )}
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
@@ -456,9 +491,9 @@ export default function StationOne() {
           issue={resolveFor.issue}
           stationId={stationId}
           busy={busyId === resolveFor.order.id}
-          onConfirm={(action, replacementId, note) =>
+          onConfirm={(action, replacements, note) =>
             run(resolveFor.order, async () => {
-              const o = await resolveOrderIssue(resolveFor.order.id, resolveFor.issue.id, action, replacementId, note)
+              const o = await resolveOrderIssue(resolveFor.order.id, resolveFor.issue.id, action, replacements, note)
               setDone(
                 `Mã ${o.pickup_code}: ${action === 'CANCEL_ORDER' ? 'đã hủy đơn' : 'đã sửa đơn, bếp đã nhận'}. ` +
                   `${settleLabel(o.settle_amount)} tiền mặt ở trạm 2.`,

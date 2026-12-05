@@ -840,6 +840,25 @@
   border-color: var(--brand);
   background: var(--brand-soft);
 }
+.swap-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px 24px;
+  justify-items: start;
+}
+.swap-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.swap-row select {
+  flex: 1;
+  min-width: 0;
+}
+.swap-row input[type='number'] {
+  width: 64px;
+}
 .issue-choices {
   display: grid;
   gap: 6px;

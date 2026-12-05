@@ -300,7 +300,7 @@ def main():
     check("Có số điện thoại để gọi", any(x["id"] == o["id"] and x["contact_phone"] for x in calls), calls)
     swapped = expect(api, "Trạm 1 ghi: khách đổi món", "POST",
                      f"/api/orders/{o['id']}/issues/{issue_id}/resolve", 200, token=staff,
-                     body={"action": "SWAP", "replacement_item_id": other["id"]})
+                     body={"action": "SWAP", "replacements": [{"menu_item_id": other["id"], "quantity": 2}]})
     diff = (other["price"] - item["price"]) * 2
     check(f"Đơn đổi sang {other['name']}, chênh lệch {diff}đ cho trạm 2",
           [i["menu_item_id"] for i in swapped["items"]] == [other["id"]]

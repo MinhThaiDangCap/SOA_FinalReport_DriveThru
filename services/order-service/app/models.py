@@ -172,7 +172,7 @@ class OrderIssue(Base):
     )
     resolution: Mapped[str | None] = mapped_column(String(15), nullable=True)
     replacement_item_id: Mapped[int | None] = mapped_column(nullable=True)
-    replacement_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    replacement_name: Mapped[str | None] = mapped_column(String(400), nullable=True)  # "1× Gà rán, 2× Kem"
     price_diff: Mapped[int] = mapped_column(default=0)  # tiền đơn thay đổi (+ thu thêm, - trả lại)
     resolved_by: Mapped[int | None] = mapped_column(nullable=True)   # nhân viên trạm 1
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

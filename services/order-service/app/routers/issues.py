@@ -199,33 +199,45 @@ def resolve_issue(
         )
     else:
         if payload.action == IssueResolution.SWAP.value:
-            new_id = payload.replacement_item_id
-            if new_id == line.menu_item_id:
-                raise HTTPException(status_code=400, detail="Hãy chọn một món khác")
-            m = get_menu_items(order.station_id, [new_id]).get(new_id)
-            if m is None:
-                raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
-            if not m.get("available", True):
-                raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
-            same = next((i for i in order.items if i.menu_item_id == new_id), None)
-            if same is not None:                # khách đổi sang món đã có trong đơn: gộp dòng
-                same.quantity += line.quantity
-                order.items.remove(line)
+            # Gộp các dòng trùng món; kiểu cũ (1 món) giữ nguyên số lượng món bị hết
+            wanted: dict[int, int] = {}
+            if payload.replacements:
+                for r in payload.replacements:
+                    wanted[r.menu_item_id] = wanted.get(r.menu_item_id, 0) + r.quantity
             else:
-                order.items.append(
-                    OrderItem(
-                        menu_item_id=new_id,
-                        item_name=m["name"],
-                        unit_price=m["price"],
-                        quantity=line.quantity,
-                        prep_minutes=m.get("prep_minutes", 3),
+                wanted[payload.replacement_item_id] = line.quantity
+            if line.menu_item_id in wanted:
+                raise HTTPException(status_code=400, detail="Hãy chọn món khác với món đang hết")
+            if any(q > 20 for q in wanted.values()):
+                raise HTTPException(status_code=400, detail="Mỗi món tối đa 20 phần")
+            menu = get_menu_items(order.station_id, list(wanted))
+            for mid in wanted:
+                m = menu.get(mid)
+                if m is None:
+                    raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
+                if not m.get("available", True):
+                    raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
+            order.items.remove(line)
+            for mid, qty in wanted.items():
+                m = menu[mid]
+                same = next((i for i in order.items if i.menu_item_id == mid), None)
+                if same is not None:            # món đã có trong đơn: cộng thêm số lượng
+                    same.quantity += qty
+                else:
+                    order.items.append(
+                        OrderItem(
+                            menu_item_id=mid,
+                            item_name=m["name"],
+                            unit_price=m["price"],
+                            quantity=qty,
+                            prep_minutes=m.get("prep_minutes", 3),
+                        )
                     )
-                )
-                order.items.remove(line)
-            issue.replacement_item_id = new_id
-            issue.replacement_name = m["name"]
-            what = f"đổi {line.quantity}× {issue.item_name} sang {m['name']}"
-            new_prep = m.get("prep_minutes", 3)
+            names = ", ".join(f"{qty}× {menu[mid]['name']}" for mid, qty in wanted.items())
+            issue.replacement_item_id = next(iter(wanted))
+            issue.replacement_name = names[:400]
+            what = f"đổi {line.quantity}× {issue.item_name} sang {names}"
+            new_prep = max(menu[mid].get("prep_minutes", 3) for mid in wanted)
         else:  # DROP
             if len(order.items) == 1:
                 raise HTTPException(

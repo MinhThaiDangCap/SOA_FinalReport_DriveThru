@@ -680,7 +680,7 @@ def test_swap_item_cheaper_refund_at_station2(client):
     assert o["total_amount"] == 55000 and o["settle_amount"] == -60000 and o["settle_pending"]
     assert o["prep_minutes"] == 3 + 2
     assert o["issues"][0]["resolution"] == "SWAP" and o["issues"][0]["price_diff"] == -60000
-    assert o["history"][-1]["note"] == ("Trạm 1 gọi khách: đổi 2× Burger bò sang Coca-Cola, "
+    assert o["history"][-1]["note"] == ("Trạm 1 gọi khách: đổi 2× Burger bò sang 2× Coca-Cola, "
                                        "trạm 2 trả lại 60.000đ")
     assert resolve(client, oid, issue, "DROP").status_code == 409          # đã xử lý
     assert client.get("/api/orders/station/issues", headers=STAFF1).json() == []
@@ -705,6 +705,26 @@ def test_swap_to_more_expensive_and_merge_existing_line(client):
     o = resolve(client, oid, issue, "SWAP", 2).json()                      # Coca -> thêm 1 khoai
     assert [(i["item_name"], i["quantity"]) for i in o["items"]] == [("Khoai tây chiên", 2)]
     assert o["total_amount"] == 50000 and o["settle_amount"] == 10000
+
+
+def test_swap_one_item_for_several(client):
+    oid = in_kitchen(client)                                               # 2× Burger bò 45k = 90k
+    issue = report(client, oid).json()["issues"][0]["id"]
+    swap = lambda lines: client.post(f"/api/orders/{oid}/issues/{issue}/resolve", headers=STAFF1,
+                                     json={"action": "SWAP", "replacements": lines})
+    assert swap([]).status_code == 422
+    assert swap([{"menu_item_id": 1, "quantity": 1}]).status_code == 400   # chính món đang hết
+    assert swap([{"menu_item_id": 3, "quantity": 1}, {"menu_item_id": 4, "quantity": 1}]).status_code == 400
+    assert swap([{"menu_item_id": 3, "quantity": 0}]).status_code == 422
+    r = swap([{"menu_item_id": 2, "quantity": 1}, {"menu_item_id": 3, "quantity": 2},
+              {"menu_item_id": 3, "quantity": 1}])                         # khoai 25k + 3× Coca 15k
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert sorted((i["item_name"], i["quantity"]) for i in o["items"]) == [("Coca-Cola", 3), ("Khoai tây chiên", 1)]
+    assert o["total_amount"] == 70000 and o["settle_amount"] == -20000
+    assert o["issues"][0]["replacement_name"] == "1× Khoai tây chiên, 3× Coca-Cola"
+    assert o["history"][-1]["note"] == ("Trạm 1 gọi khách: đổi 2× Burger bò sang 1× Khoai tây chiên, "
+                                       "3× Coca-Cola, trạm 2 trả lại 20.000đ")
 
 
 def test_drop_item_and_cannot_drop_last_item(client):
