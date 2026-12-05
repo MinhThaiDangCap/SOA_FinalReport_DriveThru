@@ -1073,3 +1073,14 @@
   border-radius: 6px;
   font-weight: 700;
 }
+
+/* Đơn đặt trước quá giờ hẹn tới (UC17): đỏ như bên trạm 1 */
+.ticket-flag.flag-no-show {
+  background: #fee2e2;
+  color: #b91c1c;
+  align-items: flex-start;
+  font-weight: 500;
+}
+.ticket.ticket-no-show {
+  border-color: #ef4444;
+}

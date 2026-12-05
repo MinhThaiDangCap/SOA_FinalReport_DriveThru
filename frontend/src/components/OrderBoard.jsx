@@ -27,13 +27,16 @@ function minutesSince(iso) {
 // Khớp order-service (AGING_MINUTES) và báo cáo đơn trễ (UC28): vào bếp từ 10 phút mà chưa bắt đầu làm
 const LATE_START_MINUTES = 10
 
-/** Tiến độ của đơn, tách rõ 2 loại trễ:
+/** Tiến độ của đơn, tách rõ các loại trễ:
+ * - no-show: QUÁ GIỜ HẸN TỚI, khách đặt trước chưa tới trạm 1 (trạm 1 gọi khách, UC17)
  * - late-start: NHẬN TRỄ, đã vào bếp từ 10 phút mà bếp chưa bấm Bắt đầu làm
  * - overdue: LÀM QUÁ GIỜ HẸN, bếp đang làm nhưng đã qua giờ hẹn xong */
 export function progress(order) {
   switch (order.status) {
     case 'HOLD':
-      return { kind: 'normal', text: 'Chưa tới trạm 1' }
+      return order.is_overdue
+        ? { kind: 'no-show', title: 'Quá giờ hẹn tới', text: `giữ đơn tới ${formatTime(order.hold_expires_at)}, trạm 1 gọi khách` }
+        : { kind: 'normal', text: 'Chưa tới trạm 1' }
     case 'AWAITING_PAYMENT':
     case 'PENDING_PAYMENT':
       return { kind: 'normal', text: 'Đã tiếp nhận, chờ thanh toán' }
@@ -56,6 +59,18 @@ export function progress(order) {
     default:
       return null
   }
+}
+
+const PAYING = ['AWAITING_PAYMENT', 'PENDING_PAYMENT']
+
+/** Xe đang ở quầy trạm 1: đã tiếp nhận, chờ trả tiền (mỗi lúc chỉ một xe). */
+function atCounter(order) {
+  return hasArrived(order) && PAYING.includes(order.status)
+}
+
+/** Xe đã trả tiền, ra bãi chờ món (bếp đang làm hoặc món xong chờ trạm 2). */
+function waitingFood(order) {
+  return hasArrived(order) && !PAYING.includes(order.status)
 }
 
 /** Xe đã tới trạm 1 chưa (trạm 1 đã tiếp nhận đơn; đơn cũ dùng arrived_at / ARRIVED). */
@@ -153,7 +168,8 @@ export function CashDialog({ order, busy, onConfirm, onCancel, confirmLabel }) {
 /** Thẻ đơn chỉ để xem: quản lý cửa hàng không làm thay bếp / trạm 2. */
 function Ticket({ order, stationName, flash, onTimeline }) {
   const arrived = hasArrived(order)
-  const carWait = order.arrived_at ? minutesSince(order.arrived_at) : null
+  const since = order.checked_in_at || order.arrived_at
+  const carWait = since ? minutesSince(since) : null
   const step = progress(order)
   const late = step && step.kind !== 'normal'
 
@@ -178,8 +194,8 @@ function Ticket({ order, stationName, flash, onTimeline }) {
       </button>
       {arrived && (
         <div className="ticket-flag">
-          <Icon name="car" size={18} /> Xe đã tới trạm 1
-          {carWait !== null && ` · chờ ${formatDuration(carWait)}`}
+          <Icon name="car" size={18} /> {atCounter(order) ? 'Xe đang ở quầy trạm 1' : 'Xe đang chờ món'}
+          {carWait !== null && (carWait < 1 ? ' · vừa tới' : ` · tới ${formatDuration(carWait)} trước`)}
           {order.status === 'PREPARING' && ' · làm nhanh'}
         </div>
       )}
@@ -334,25 +350,28 @@ export default function OrderBoard({ stationId, stationNames }) {
   const stationIds = multiStation ? Object.keys(stationNames).map(Number) : []
   const shown = filter ? orders.filter((o) => o.station_id === filter) : orders
   const shownRecent = (filter ? recent.filter((o) => o.station_id === filter) : recent).slice(0, 10)
-  const arrivedWaiting = shown.filter(hasArrived).length
+  const counterCount = shown.filter(atCounter).length
+  const foodCount = shown.filter(waitingFood).length
   const kinds = shown.map((o) => progress(o)?.kind)
   const lateStart = kinds.filter((k) => k === 'late-start').length
   const overdueCount = kinds.filter((k) => k === 'overdue').length
+  const noShow = kinds.filter((k) => k === 'no-show').length
 
   return (
     <div className="board-wrap">
       <div className="board-bar">
         <span>
           {shown.length} đơn đang xử lý
-          {arrivedWaiting > 0 && (
-            <strong className="bar-arrived"> · {arrivedWaiting} xe đang chờ ở quầy</strong>
-          )}
+          {counterCount > 0 && <strong className="bar-arrived"> · {counterCount} xe ở quầy trạm 1</strong>}
+          {foodCount > 0 && <span> · {foodCount} xe chờ món</span>}
+          {noShow > 0 && <strong className="bar-overdue"> · {noShow} đơn quá giờ hẹn tới</strong>}
           {lateStart > 0 && <strong className="bar-late-start"> · {lateStart} đơn nhận trễ</strong>}
           {overdueCount > 0 && <strong className="bar-overdue"> · {overdueCount} đơn làm quá giờ hẹn</strong>}
           {updatedAt && ` · cập nhật lúc ${updatedAt.toLocaleTimeString('vi-VN')}`}
           <span className="late-legend">
             <span className="legend-late-start">Nhận trễ</span> vào bếp từ {LATE_START_MINUTES} phút mà bếp chưa bắt
-            đầu làm · <span className="legend-overdue">Làm quá giờ hẹn</span> bếp đang làm nhưng đã qua giờ hẹn xong
+            đầu làm · <span className="legend-overdue">Làm quá giờ hẹn</span> bếp đang làm nhưng đã qua giờ hẹn xong ·{' '}
+            <span className="legend-overdue">Quá giờ hẹn tới</span> khách đặt trước chưa tới trạm 1
           </span>
         </span>
         <NotificationBell
@@ -388,7 +407,7 @@ export default function OrderBoard({ stationId, stationNames }) {
               >
                 {nameOf(id)} <span className="badge">{count}</span>
                 {waiting > 0 && (
-                  <span className="chip-car" title={`${waiting} xe đang chờ`}>
+                  <span className="chip-car" title={`${waiting} xe đã tới trạm 1`}>
                     <Icon name="car" size={14} /> {waiting}
                   </span>
                 )}
