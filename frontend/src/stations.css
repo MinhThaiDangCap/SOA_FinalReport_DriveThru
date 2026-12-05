@@ -423,3 +423,20 @@
 .board-wrap .station-tip {
   margin-top: 16px;
 }
+
+/* Tab lọc đơn trạm 1: tab có việc gấp được tô màu khi chưa chọn */
+.station-chip.chip-counter:not(.on) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+.station-chip.chip-overdue:not(.on) {
+  border-color: #f87171;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.station-chip.chip-soldout:not(.on) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
