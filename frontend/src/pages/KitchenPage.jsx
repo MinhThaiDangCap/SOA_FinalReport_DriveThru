@@ -13,7 +13,15 @@ import { formatDuration, formatPrice, formatTime, minutesUntil } from '../format
 
 const POLL_MS = 5000
 const AGING_MINUTES = 10 // khớp order-service: chờ quá 10 phút thì được đẩy lên đầu
-const FAST_MINUTES = 5 // đơn làm trong 5 phút trở xuống (đã gồm 2 phút đóng gói): gợi ý làm chen khi bếp rảnh tay
+const PACKING_MINUTES = 2 // khớp order-service: 2 phút đóng gói chỉ cộng vào giờ hẹn báo khách
+// Đơn nhanh xét theo thời gian làm THẬT của món (không cộng đóng gói): 2 phút trở xuống,
+// tức đơn chỉ có đồ uống / tráng miệng. Bếp làm chen được ngay cả khi đang làm đơn lâu.
+const FAST_MINUTES = 2
+
+/** Thời gian làm món lâu nhất trong đơn, chưa cộng 2 phút đóng gói. */
+function cookMinutes(order) {
+  return Math.max((order.prep_minutes || 0) - PACKING_MINUTES, 0)
+}
 const HINT_LIMIT = 3
 
 function minutesSince(iso) {
@@ -29,14 +37,14 @@ function waited(order) {
 function kind(order) {
   if (order.status === 'PREPARING') return 'doing'
   if (waited(order) >= AGING_MINUTES) return 'late'
-  if (order.prep_minutes <= FAST_MINUTES) return 'fast'
+  if (cookMinutes(order) <= FAST_MINUTES) return 'fast'
   return 'normal'
 }
 
 const FLAG = {
   doing: { icon: 'flame', text: () => 'Đang làm' },
   late: { icon: 'alert', text: (o) => `Chờ ${waited(o)} phút · làm trước` },
-  fast: { icon: 'zap', text: (o) => `Đơn nhanh · khoảng ${o.prep_minutes} phút` },
+  fast: { icon: 'zap', text: (o) => `Đơn nhanh · món làm khoảng ${cookMinutes(o)} phút` },
   normal: { icon: 'timer', text: (o) => `Làm khoảng ${o.prep_minutes} phút` },
 }
 
@@ -61,12 +69,11 @@ function KitchenHints({ orders }) {
     .filter((o) => waited(o) >= AGING_MINUTES)
     .sort((a, b) => waited(b) - waited(a))
     .slice(0, HINT_LIMIT)
-  // Đơn làm trong FAST_MINUTES phút trở xuống; không có thì gợi ý đơn ngắn nhất
-  const rest = waiting
-    .filter((o) => !late.includes(o))
-    .sort((a, b) => a.prep_minutes - b.prep_minutes || waited(b) - waited(a))
-  const quick = rest.filter((o) => o.prep_minutes <= FAST_MINUTES)
-  const fast = (quick.length ? quick : rest.slice(0, 1)).slice(0, HINT_LIMIT)
+  // Đơn có món làm thật trong FAST_MINUTES phút trở xuống (đồ uống, kem), nhanh nhất trước
+  const fast = waiting
+    .filter((o) => !late.includes(o) && cookMinutes(o) <= FAST_MINUTES)
+    .sort((a, b) => cookMinutes(a) - cookMinutes(b) || waited(b) - waited(a))
+    .slice(0, HINT_LIMIT)
   if (waiting.length === 0) return null
 
   return (
@@ -91,21 +98,21 @@ function KitchenHints({ orders }) {
       </div>
       <div className="hint-box hint-fast">
         <h3>
-          <Icon name="zap" size={18} /> Làm nhanh nhất (từ {FAST_MINUTES} phút trở xuống)
+          <Icon name="zap" size={18} /> Đơn nhanh, làm chen được (món làm từ {FAST_MINUTES} phút trở xuống)
         </h3>
         {fast.length ? (
           <ul>
             {fast.map((o) => (
               <li key={o.id}>
                 <button type="button" onClick={() => focusTicket(o.id)}>
-                  <strong>Mã {o.pickup_code}</strong> · khoảng {o.prep_minutes} phút ·{' '}
+                  <strong>Mã {o.pickup_code}</strong> · món làm khoảng {cookMinutes(o)} phút ·{' '}
                   {o.items.map((i) => `${i.quantity}× ${i.item_name}`).join(', ')}
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Các đơn đang chờ đều đã quá lâu, làm các đơn bên trái trước.</p>
+          <p>Không có đơn đồ uống / kem nào đang chờ.</p>
         )}
       </div>
     </section>
