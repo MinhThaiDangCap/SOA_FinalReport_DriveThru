@@ -395,3 +395,31 @@
 .ticket-flash {
   animation: ticket-flash 0.6s ease 2;
 }
+
+/* Tab lọc phiếu bếp */
+.kitchen-views {
+  margin-top: 4px;
+}
+.station-chip .chip-late-start,
+.station-chip .chip-overdue {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.station-chip .chip-late-start {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.station-chip .chip-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.station-chip.chip-attention:not(.on) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.board-wrap .station-tip {
+  margin-top: 16px;
+}

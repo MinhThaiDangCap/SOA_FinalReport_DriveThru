@@ -359,7 +359,31 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
   )
 }
 
+/** Đơn cần bếp để ý ngay: trạm 1 chưa xử lý món không làm được, hoặc đơn vừa bị sửa chưa bấm Đã xem. */
+function needsAttention(order) {
+  return order.issues.some((i) => i.status === 'OPEN' || (i.status === 'RESOLVED' && !i.kitchen_seen_at))
+}
+
+// Tab lọc phiếu: bếp đông đơn thì chỉ xem đúng nhóm mình đang làm
+const VIEWS = [
+  { key: 'all', label: 'Tất cả', match: () => true },
+  { key: 'todo', label: 'Chờ làm', match: (o) => o.status === 'CONFIRMED' },
+  { key: 'doing', label: 'Đang làm', match: (o) => o.status === 'PREPARING' },
+  { key: 'attention', label: 'Cần xử lý', match: needsAttention },
+]
+const VIEW_KEY = 'kitchen_view'
+
+function savedView() {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    return VIEWS.some((x) => x.key === v) ? v : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
 function KitchenQueue() {
+  const [view, setView] = useState(savedView)
   const [orders, setOrders] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [notice, setNotice] = useState('')
@@ -447,6 +471,20 @@ function KitchenQueue() {
   const queue = orders.filter((o) => o.status !== 'CANCELLED')
   const lateStart = queue.filter((o) => kind(o) === 'late').length
   const overdueCount = queue.filter((o) => kind(o) === 'overdue').length
+  const current = VIEWS.find((v) => v.key === view) || VIEWS[0]
+  const shown = queue.filter(current.match)
+  // Đơn bị hủy chờ bếp bấm Đã xem cũng là việc cần xử lý
+  const showCancelled = view === 'all' || view === 'attention'
+  const countOf = (v) => queue.filter(v.match).length + (v.key === 'attention' ? cancelled.length : 0)
+
+  function pickView(key) {
+    setView(key)
+    try {
+      localStorage.setItem(VIEW_KEY, key)
+    } catch {
+      // trình duyệt chặn lưu: vẫn đổi tab, chỉ không nhớ lần sau
+    }
+  }
 
   return (
     <div className="board-wrap">
@@ -467,23 +505,48 @@ function KitchenQueue() {
         </label>
       </div>
       {notice && <div className="form-error" role="alert">{notice}</div>}
-      {cancelled.length > 0 && (
+      <div className="station-filter kitchen-views" role="tablist" aria-label="Lọc phiếu bếp">
+        {VIEWS.map((v) => {
+          const count = countOf(v)
+          return (
+            <button
+              key={v.key}
+              type="button"
+              role="tab"
+              aria-selected={view === v.key}
+              className={`station-chip${view === v.key ? ' on' : ''}${v.key === 'attention' && count > 0 ? ' chip-attention' : ''}`}
+              onClick={() => pickView(v.key)}
+            >
+              {v.label} <span className="badge">{count}</span>
+              {v.key === 'todo' && lateStart > 0 && <span className="chip-late-start">{lateStart} nhận trễ</span>}
+              {v.key === 'doing' && overdueCount > 0 && <span className="chip-overdue">{overdueCount} quá giờ hẹn</span>}
+            </button>
+          )
+        })}
+      </div>
+      {showCancelled && cancelled.length > 0 && (
         <ul className="ticket-list ticket-grid">
           {cancelled.map((o) => (
             <CancelledTicket key={o.id} order={o} busy={busyId === o.id} onAck={ack} />
           ))}
         </ul>
       )}
-      <KitchenHints orders={queue} />
-      {queue.length === 0 ? (
-        <p className="board-empty">Chưa có đơn nào cần làm.</p>
+      {(view === 'all' || view === 'todo') && <KitchenHints orders={queue} />}
+      {shown.length === 0 ? (
+        <p className="board-empty">
+          {queue.length === 0
+            ? 'Chưa có đơn nào cần làm.'
+            : view === 'attention' && cancelled.length > 0
+              ? 'Chỉ còn đơn bị hủy chờ bấm Đã xem ở trên.'
+              : `Không có đơn nào ở mục "${current.label}".`}
+        </p>
       ) : (
         <ul className="ticket-list ticket-grid">
-          {queue.map((o, i) => (
+          {shown.map((o) => (
             <KitchenTicket
               key={o.id}
               order={o}
-              index={i}
+              index={queue.indexOf(o)}
               busy={busyId === o.id}
               onAction={act}
               onIssue={setIssueFor}
