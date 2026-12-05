@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client.js'
 import { getStations } from '../api/menu.js'
@@ -12,6 +12,7 @@ import { formatDateTime, formatPrice } from '../format.js'
  */
 export default function PrintTicketPage() {
   const { orderId } = useParams()
+  const navigate = useNavigate()
   const [order, setOrder] = useState(null)
   const [stationName, setStationName] = useState('')
   const [error, setError] = useState('')
@@ -37,7 +38,27 @@ export default function PrintTicketPage() {
     }
   }, [order])
 
-  if (error) return <div className="state"><p>{error}</p></div>
+  // Phiếu mở ở tab mới từ màn hình bếp: đóng tab là về lại bếp. Trình duyệt không cho
+  // đóng (mở trang trực tiếp) thì chuyển về màn hình bếp trong tab này.
+  function backToKitchen() {
+    window.close()
+    setTimeout(() => navigate('/kitchen'), 150)
+  }
+
+  const backButton = (
+    <button type="button" className="btn btn-ghost" onClick={backToKitchen}>
+      ← Quay lại bếp
+    </button>
+  )
+
+  if (error) {
+    return (
+      <div className="state">
+        <p>{error}</p>
+        {backButton}
+      </div>
+    )
+  }
   if (!order) return <div className="state">Đang tải phiếu...</div>
 
   const station = typeof stationName === 'object' ? stationName[order.station_id] : ''
@@ -68,9 +89,12 @@ export default function PrintTicketPage() {
         <span>{formatDateTime(order.confirmed_at || order.created_at)}</span>
       </div>
       <p className="pt-foot">Trạm 2: đối chiếu mã + biển số trước khi giao</p>
-      <button type="button" className="btn no-print" onClick={() => window.print()}>
-        In lại
-      </button>
+      <div className="pt-actions no-print">
+        {backButton}
+        <button type="button" className="btn" onClick={() => window.print()}>
+          In lại
+        </button>
+      </div>
     </div>
   )
 }
