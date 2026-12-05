@@ -31,7 +31,7 @@ Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy t
 |---|---|---|---|
 | `auth-service` | 8001 | `auth_db` | Đăng ký, đăng nhập, JWT, tài khoản trạm 1, trạm 2, bếp và quản lý cửa hàng |
 | `menu-service` | 8002 | `menu_db` | Cửa hàng, danh mục, món ăn (số phút làm), còn / hết món, bếp báo hết món và quản lý duyệt |
-| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, ước lượng giờ xong, mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn nhận trễ |
+| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, giờ hẹn xong (khi bếp bắt đầu làm), mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn nhận trễ |
 | `payment-service` | 8004 | `payment_db` | Thanh toán ZaloPay và thu tiền mặt tại trạm 1 |
 | `feedback-service` | 8005 | `feedback_db` | Đánh giá 1–5 sao, thống kê theo cửa hàng |
 | `gateway` | **8080** | — | Giao diện web và định tuyến API tới các service |
