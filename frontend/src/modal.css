@@ -17,6 +17,9 @@
   border-radius: var(--radius);
   box-shadow: 0 12px 40px rgba(35, 32, 28, 0.25);
 }
+.modal-wide {
+  width: min(600px, 100%);
+}
 
 .modal-head {
   display: flex;

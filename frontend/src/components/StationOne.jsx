@@ -246,6 +246,7 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
     <ConfirmDialog
       title={`Mã ${order.pickup_code}: khách chọn gì?`}
       confirmLabel="Lưu, báo bếp"
+      wide
       confirmDisabled={(action === 'SWAP' && !swapReady) || (action === 'DROP' && onlyItem)}
       busy={busy}
       onConfirm={() =>
@@ -265,39 +266,48 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
         </label>
         {action === 'SWAP' && (
           <div className="swap-rows">
-            {rows.map((r, k) => (
-              <div className="swap-row" key={k}>
-                <select value={r.id} onChange={(e) => setRow(k, { id: e.target.value })} aria-label="Món thay thế">
-                  <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
-                  {(menu || []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} · {formatPrice(m.price)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={r.qty}
-                  onChange={(e) => setRow(k, { qty: e.target.value })}
-                  aria-label="Số lượng"
-                />
-                {rows.length > 1 && (
+            {rows.map((r, k) => {
+              const m = menu?.find((x) => x.id === Number(r.id))
+              const qty = Number(r.qty) || 0
+              return (
+                <div className="swap-row" key={k}>
+                  <select value={r.id} onChange={(e) => setRow(k, { id: e.target.value })} aria-label="Món thay thế">
+                    <option value="">{menu === null ? 'Đang tải thực đơn...' : 'Chọn món còn hàng'}</option>
+                    {(menu || []).map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name} · {formatPrice(x.price)}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="qty-stepper" role="group" aria-label="Số lượng">
+                    <button type="button" disabled={qty <= 1} onClick={() => setRow(k, { qty: qty - 1 })} aria-label="Bớt">
+                      −
+                    </button>
+                    <span>{qty}</span>
+                    <button type="button" disabled={qty >= 20} onClick={() => setRow(k, { qty: qty + 1 })} aria-label="Thêm">
+                      +
+                    </button>
+                  </div>
+                  <span className="swap-sub">{m ? formatPrice(m.price * qty) : ''}</span>
                   <button
                     type="button"
-                    className="btn btn-small btn-ghost"
+                    className="swap-remove"
+                    disabled={rows.length === 1}
                     onClick={() => setRows((rs) => rs.filter((_, i) => i !== k))}
                     aria-label="Bỏ dòng này"
+                    title="Bỏ dòng này"
                   >
-                    ✕
+                    ×
                   </button>
-                )}
-              </div>
-            ))}
+                </div>
+              )
+            })}
+            {!swapReady && menu !== null && (
+              <p className="swap-hint">Chọn món cho từng dòng, hoặc bấm × để bỏ dòng còn trống.</p>
+            )}
             {rows.length < 10 && (
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setRows((rs) => [...rs, { id: '', qty: 1 }])}>
-                + Thêm món
+              <button type="button" className="swap-add" onClick={() => setRows((rs) => [...rs, { id: '', qty: 1 }])}>
+                + Thêm món khác
               </button>
             )}
           </div>
