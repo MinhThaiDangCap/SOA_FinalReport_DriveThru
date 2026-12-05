@@ -27,7 +27,7 @@ Toàn bộ tài liệu, giao diện và sơ đồ dùng đúng các từ dưới
 | **Giao món** | Trạm 2 đưa món cho khách (`COMPLETED`) | trả đơn |
 | **Báo hết món** | Bếp gửi báo một món đã hết nguyên liệu; bếp không tự tắt món | |
 | **Không làm được món** | Bếp báo một món trong **một đơn đã thanh toán** không làm được (hết nguyên liệu giữa chừng, rơi, hỏng máy) | hủy món |
-| **Gọi khách đổi món** | Trạm 1 gọi số điện thoại của đơn và ghi lựa chọn của khách: **đổi món**, **bỏ món** hoặc **hủy đơn**; có hiệu lực ngay | |
+| **Xử lý món không làm được** | Trạm 1 gọi số điện thoại của đơn và ghi lựa chọn của khách: **đổi món**, **bỏ món** hoặc **hủy đơn**; có hiệu lực ngay | gọi khách đổi món |
 | **Tiền chênh lệch** | Tiền đơn thay đổi sau khi đổi / bỏ món / hủy đơn; trạm 2 **thu thêm** hoặc **trả lại** bằng tiền mặt | hoàn tiền online |
 | **Duyệt báo hết món** | Quản lý chọn **Tắt món** hoặc **Vẫn còn** | |
 | **Tắt món / Bật món** | Món hiện "Hết món" / bán lại tại một cửa hàng | ẩn món |
@@ -106,7 +106,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC13 Kiểm tra món hết trước khi thu tiền | | CH | | | | |
 | UC14 Thu tiền mặt | | CH | | | CH | |
 | UC15 Sửa biển số xe | | CH | | | CH | |
-| UC16 Gọi khách đổi món | | CH | | | CH | |
+| UC16 Xử lý món không làm được (đổi món, bỏ món, hủy đơn) | | CH | | | CH | |
 | UC17 Xem hàng đợi bếp | | | CH | | CH | |
 | UC18 Làm món | | | CH | | CH | |
 | UC19 In phiếu đơn | | | CH | | CH | |
@@ -151,12 +151,12 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC13** | Kiểm tra món hết trước khi thu tiền | Nhân viên trạm 1 | `menu-service` | Luôn làm khi tiếp nhận đơn (UC12 «include»), **trước khi thu tiền**. Khung **Món đang hết** trên màn hình trạm 1: món bếp vừa báo (chờ quản lý xác nhận) và món đã tắt; có tiếng báo; đơn có món đó được tô vàng để mời khách đổi món hoặc hủy đơn. Chỉ xem, không duyệt. |
 | **UC14** | Thu tiền mặt | Nhân viên trạm 1, Quản lý cửa hàng | `payment-service`, `order-service` | Có ô tính tiền thối. Ghi giao dịch `CASH` rồi báo `order-service` `AWAITING_PAYMENT → CONFIRMED` (vào bếp). Bấm lại vẫn an toàn. |
 | **UC15** | Sửa biển số xe | Nhân viên trạm 1, Quản lý cửa hàng | `order-service` | Biển số không khớp: xác minh tên / số điện thoại rồi sửa; ghi lịch sử người sửa. Chỉ khi đơn chưa thanh toán. (API cho khách tự sửa khi đơn còn `HOLD`, giao diện khách chưa có nút.) |
-| **UC16** | Gọi khách đổi món | Nhân viên trạm 1, Quản lý cửa hàng | `order-service`, `menu-service` | Hộp "Đơn cần gọi khách" (có tiếng báo) hiện mã nhận món, biển số, **số điện thoại**, món không làm được. Gọi khách rồi ghi: **đổi món** (chỉ món còn hàng, cùng số lượng), **bỏ món** (đơn còn món khác) hoặc **hủy đơn**. Có hiệu lực ngay, không cần quản lý duyệt; tính lại tiền (giữ cách giảm của mã giảm giá) và `settle_amount`; ghi lịch sử người sửa. Bếp thấy nhãn **ĐÃ SỬA**, in lại phiếu, bấm **Đã xem thay đổi** mới bấm được Món đã xong; đơn bị hủy hiện trong bếp tới khi bếp bấm Đã xem. |
+| **UC16** | Xử lý món không làm được (đổi món, bỏ món, hủy đơn) | Nhân viên trạm 1, Quản lý cửa hàng | `order-service`, `menu-service` | Hộp "Đơn cần gọi khách" (có tiếng báo) hiện mã nhận món, biển số, **số điện thoại**, món không làm được. Gọi khách rồi ghi: **đổi món** (sang một hoặc nhiều món còn hàng, mỗi món chọn số lượng riêng, ví dụ hết 2× Burger đổi sang 1× Gà rán + 2× Kem), **bỏ món** (đơn còn món khác) hoặc **hủy đơn**. Có hiệu lực ngay, không cần quản lý duyệt; tính lại tiền (giữ cách giảm của mã giảm giá) và `settle_amount`; ghi lịch sử người sửa. Bếp thấy nhãn **ĐÃ SỬA**, in lại phiếu, bấm **Đã xem thay đổi** mới bấm được Bắt đầu làm / Món đã xong; **bỏ món** chỉ chọn được khi đơn còn món khác (đơn một món thì đổi món hoặc hủy đơn); đơn bị hủy hiện trong bếp tới khi bếp bấm Đã xem. |
 | **UC17** | Xem hàng đợi bếp | Bếp, Quản lý cửa hàng | `order-service` | Chỉ đơn đã thanh toán. Thứ tự gợi ý: đơn đang làm → đơn chờ quá 10 phút → đơn làm nhanh trước; khung gợi ý "Chờ quá lâu" và "Đơn nhanh" (món làm thật từ 2 phút trở xuống, tức chỉ có đồ uống / kem, không cộng 2 phút đóng gói; làm chen được khi đang làm đơn lâu). Bếp vẫn tự chọn đơn. |
 | **UC18** | Làm món | Bếp, Quản lý cửa hàng | `order-service` | **Bắt đầu làm** (`CONFIRMED → PREPARING`, đặt **giờ hẹn xong** = giờ bắt đầu + số phút làm đơn; số phút làm đơn = món lâu nhất + 2 phút đóng gói) rồi **Món đã xong** (`PREPARING → READY`, mời khách ra trạm 2). |
 | **UC19** | In phiếu đơn | Bếp, Quản lý cửa hàng | `order-service` | Phiếu 80mm (mã nhận món, biển số, món) dán lên túi; tự in khi có đơn mới nếu bật. |
 | **UC20** | Báo hết món | Bếp | `menu-service` | Gửi báo (`sold_out_reports`, `PENDING`) cho cửa hàng mình kèm ghi chú; bếp **không** tự tắt món. Báo trùng món đang chờ thì không tạo báo mới. Báo hiện ngay ở trạm 1 (UC13) và ở quản lý (UC24). |
-| **UC21** | Báo không làm được món | Bếp, Quản lý cửa hàng | `order-service`, `menu-service` | Trên phiếu đơn **đã thanh toán, chưa xong** (`CONFIRMED` hoặc `PREPARING`, kể cả sau khi bấm Bắt đầu làm): chọn món trong đơn, ghi lý do → tạo `order_issues` (`OPEN`). Các món khác vẫn làm; chưa xử lý xong thì **không bấm được Món đã xong**. Tích "món đã hết hẳn" thì gửi luôn **Báo hết món** (UC20). Bếp **không** tự đổi món hay hủy đơn. |
+| **UC21** | Báo không làm được món | Bếp, Quản lý cửa hàng | `order-service`, `menu-service` | Trên phiếu đơn **đã thanh toán, chưa xong** (`CONFIRMED` hoặc `PREPARING`, kể cả sau khi bấm Bắt đầu làm): chọn món trong đơn, **bắt buộc ghi lý do** (trạm 1 đọc cho khách) → tạo `order_issues` (`OPEN`). Đơn **chưa bắt đầu làm** thì chờ trạm 1 xử lý xong mới **bấm được Bắt đầu làm**; đơn đang làm thì các món khác vẫn làm. Chưa xử lý xong thì **không bấm được Món đã xong**. Tích "món đã hết hẳn" thì gửi luôn **Báo hết món** (UC20). Bếp **không** tự đổi món hay hủy đơn. |
 | **UC22** | Giao món | Nhân viên trạm 2, Quản lý cửa hàng | `order-service` | Danh sách đơn đã xong; khách đọc mã nhận món, đối chiếu biển số, `READY → COMPLETED`. Đơn đã bị sửa thì thu / trả tiền chênh lệch trước (UC23). |
 | **UC23** | Thu / trả tiền chênh lệch | Nhân viên trạm 2, Quản lý cửa hàng | `order-service` | Đơn đã sửa: thẻ đơn và hộp giao món hiện "Thu thêm X" / "Trả lại X"; bấm Đã giao là ghi nhận đã thu / trả (`settled_at`). Đơn bị hủy: hộp "cần trả lại tiền", trả lại toàn bộ rồi bấm Đã trả. Luôn bằng **tiền mặt**, kể cả đơn trả ZaloPay. |
 | **UC24** | Duyệt báo hết món của bếp | Quản lý cửa hàng | `menu-service` | Chỉ báo của cửa hàng mình. Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
@@ -351,8 +351,8 @@ Hệ thống áp dụng mẫu **Database-per-Service**: 5 database độc lập 
 | `reported_by` | `INTEGER` | `NULL` | Tài khoản bếp báo (tham chiếu logic `auth_db.users.id`) |
 | `reported_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Lúc báo |
 | `resolution` | `VARCHAR(15)` | `NULL` | `SWAP` (đổi món), `DROP` (bỏ món), `CANCEL_ORDER` (hủy đơn) |
-| `replacement_item_id` | `INTEGER` | `NULL` | Món thay thế khi `SWAP` (tham chiếu logic `menu_db.menu_items.id`) |
-| `replacement_name` | `VARCHAR(100)` | `NULL` | Tên món thay thế |
+| `replacement_item_id` | `INTEGER` | `NULL` | Món thay thế đầu tiên khi `SWAP` (tham chiếu logic `menu_db.menu_items.id`) |
+| `replacement_name` | `VARCHAR(400)` | `NULL` | Các món thay thế kèm số lượng, ví dụ "1× Gà rán, 2× Kem" |
 | `price_diff` | `INTEGER` | `DEFAULT 0` | Tiền đơn thay đổi do lần xử lý này (+ thu thêm, - trả lại) |
 | `resolved_by` | `INTEGER` | `NULL` | Nhân viên trạm 1 / quản lý ghi lựa chọn (tham chiếu logic `auth_db.users.id`) |
 | `resolved_at` | `TIMESTAMPTZ` | `NULL` | Lúc ghi lựa chọn |
@@ -460,4 +460,4 @@ Sơ đồ dưới đây thể hiện đầy đủ kiến trúc **GoLane Drive-Th
 
 ![Máy trạng thái đơn hàng](diagrams/png/14_may_trang_thai_don.png)
 
-> **Ghi chú nghiệp vụ**: khách và trạm 1 chỉ hủy được đơn **chưa trả tiền** (UC08). Đơn đã trả tiền chỉ bị sửa / hủy khi **bếp không làm được món** (UC21): trạm 1 gọi khách và ghi lựa chọn (UC16), trạm 2 thu thêm / trả lại tiền chênh lệch bằng tiền mặt (UC23). Có món còn `OPEN` hoặc bếp chưa bấm "Đã xem thay đổi" thì đơn chưa sang `READY` được. Đơn quá hạn giữ **không tự hủy**: trạm 1 thấy đơn tô đỏ kèm số điện thoại và quyết định. Xe sau trạm 1 chờ ở bãi, chỉ ra trạm 2 khi món đã xong, nên không có xe nào chặn làn.
+> **Ghi chú nghiệp vụ**: khách và trạm 1 chỉ hủy được đơn **chưa trả tiền** (UC08). Đơn đã trả tiền chỉ bị sửa / hủy khi **bếp không làm được món** (UC21): trạm 1 gọi khách và ghi lựa chọn (UC16), trạm 2 thu thêm / trả lại tiền chênh lệch bằng tiền mặt (UC23). Có món còn `OPEN` hoặc bếp chưa bấm "Đã xem thay đổi" thì đơn chưa sang `PREPARING` (nếu chưa bắt đầu làm) hay `READY` được. Đơn quá hạn giữ **không tự hủy**: trạm 1 thấy đơn tô đỏ kèm số điện thoại và quyết định. Xe sau trạm 1 chờ ở bãi, chỉ ra trạm 2 khi món đã xong, nên không có xe nào chặn làn.

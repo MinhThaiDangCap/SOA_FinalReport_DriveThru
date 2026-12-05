@@ -14,6 +14,7 @@ export default function ConfirmDialog({
   confirmDisabled = false,
   busy = false,
   tone = 'brand',
+  wide = false,
   onConfirm,
   onCancel,
 }) {
@@ -30,7 +31,7 @@ export default function ConfirmDialog({
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div className="modal-head">
           <h2 id="modal-title">{title}</h2>
           <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>

@@ -491,10 +491,14 @@ def update_status(
     lock_station(db, order.station_id)          # khóa hàng đợi bếp trước, rồi tới dòng đơn
     order = get_order_or_404(db, order_id, lock=True)
 
-    if payload.status == S.READY.value:
+    if payload.status in (S.PREPARING.value, S.READY.value):
+        # Đơn đang chờ trạm 1 gọi khách: chưa biết khách đổi / bỏ món hay hủy đơn, nên đơn
+        # chưa bắt đầu làm thì phải chờ; đơn đang làm dở thì chưa được báo xong.
         if order.open_issue_count:
+            step = "bắt đầu làm" if payload.status == S.PREPARING.value else "báo xong"
             raise HTTPException(
-                status_code=409, detail="Còn món bếp không làm được, chờ trạm 1 gọi khách đổi món"
+                status_code=409,
+                detail=f"Đơn đang chờ trạm 1 gọi khách xử lý món không làm được, chưa {step} được",
             )
         if order.unseen_change_count:
             raise HTTPException(

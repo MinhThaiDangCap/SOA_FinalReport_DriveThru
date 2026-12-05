@@ -126,18 +126,36 @@ class OrderOut(BaseModel):
 class IssueCreate(BaseModel):
     """Bếp báo không làm được một món trong đơn đã thanh toán."""
     menu_item_id: int = Field(gt=0)
-    note: str | None = Field(default=None, max_length=200)
+    note: str = Field(max_length=200)     # lý do, bắt buộc (trạm 1 đọc cho khách nghe)
+
+    @field_validator("note")
+    @classmethod
+    def note_required(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Nhập lý do không làm được món")
+        return v
+
+
+class ReplacementLine(BaseModel):
+    menu_item_id: int = Field(gt=0)
+    quantity: int = Field(ge=1, le=20)
 
 
 class IssueResolve(BaseModel):
-    """Trạm 1 gọi khách xong, ghi lại khách chọn gì."""
+    """Trạm 1 gọi khách xong, ghi lại khách chọn gì.
+
+    SWAP: món hết được thay bằng một hoặc nhiều món, mỗi món số lượng riêng (`replacements`).
+    `replacement_item_id` (kiểu cũ) = đổi sang đúng 1 món, giữ nguyên số lượng.
+    """
     action: Literal["SWAP", "DROP", "CANCEL_ORDER"]
-    replacement_item_id: int | None = Field(default=None, gt=0)  # bắt buộc khi SWAP
+    replacements: list[ReplacementLine] | None = Field(default=None, max_length=10)
+    replacement_item_id: int | None = Field(default=None, gt=0)
     note: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def check_swap(self):
-        if self.action == "SWAP" and self.replacement_item_id is None:
+        if self.action == "SWAP" and not self.replacements and self.replacement_item_id is None:
             raise ValueError("Đổi món cần chọn món thay thế")
         return self
     

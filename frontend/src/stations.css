@@ -243,6 +243,12 @@
   margin: 8px 0 0;
   font-size: 11px;
 }
+.pt-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
 
 @media print {
   @page {
