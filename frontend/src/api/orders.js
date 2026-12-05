@@ -6,8 +6,8 @@ export const getOrder = (orderId) => client.get(`/orders/${orderId}`).then((r) =
 
 export const getMyOrders = () => client.get('/orders/me').then((r) => r.data)
 
-/** Công khai: số đơn đang chờ và thời gian chờ ước tính của từng cửa hàng. */
-export const getWaitTimes = () => client.get('/orders/wait-times').then((r) => r.data)
+/** Công khai: số đơn đang chờ bếp của từng cửa hàng. */
+export const getQueueCounts = () => client.get('/orders/queue-counts').then((r) => r.data)
 
 /** Mã giảm giá đang dùng được, kèm số tiền giảm cho giỏ hàng (giảm nhiều nhất xếp trước). */
 export const getAvailableCoupons = (subtotal, stationId) =>

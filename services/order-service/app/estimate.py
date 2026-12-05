@@ -16,13 +16,9 @@ Giờ hẹn xong của một đơn CHỈ có khi bếp bấm "Bắt đầu làm"
 Đơn đã trả tiền nhưng bếp chưa làm thì chưa có giờ hẹn (khách thấy "đang chờ tới lượt"),
 vì bếp tự chọn đơn để làm nên đoán trước giờ xong sẽ dễ sai và làm khách hiểu lầm.
 
-Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) chỉ là ước lượng: giả sử bếp
-làm ASSUMED_PARALLEL_ORDERS đơn cùng lúc (cố định trong code, không phải giới hạn thật của bếp),
-xếp lần lượt các đơn vào các "chỗ" đó, đơn nào cũng lấy chỗ trống sớm nhất.
+Hệ thống không đoán trước thời gian chờ cho đơn chưa đặt (trang chủ chỉ hiện số đơn đang chờ).
 """
 
-import heapq
-import math
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, text
@@ -31,9 +27,8 @@ from sqlalchemy.orm import Session
 from app.models import Order, OrderStatus
 
 DEFAULT_PREP_MINUTES = 3      # món không rõ số phút
-ASSUMED_PARALLEL_ORDERS = 2   # chỉ để ước lượng thời gian chờ ở trang chủ
 PACKING_MINUTES = 2           # mỗi đơn: dán phiếu mã đơn, đóng túi, đặt ra cửa sổ trạm 2
-TYPICAL_ORDER_MINUTES = 5 + PACKING_MINUTES  # đơn "điển hình" (burger 5 phút), dùng cho thời gian chờ ở trang chủ
+TYPICAL_ORDER_MINUTES = 5 + PACKING_MINUTES  # đơn cũ chưa lưu số phút: coi như 1 burger
 AGING_MINUTES = 10            # chờ quá lâu thì được đẩy lên đầu hàng bếp
 
 # Các đơn bếp còn phải làm (READY trở đi thì bếp đã xong)
@@ -95,26 +90,6 @@ def kitchen_order(orders: list[Order], now: datetime) -> list[Order]:
     return preparing + waiting
 
 
-def schedule(orders: list[Order], capacity: int, now: datetime) -> tuple[dict[int, float], list[float]]:
-    """Xếp các đơn CONFIRMED vào bếp theo thứ tự ưu tiên.
-
-    Trả về ({order_id: số phút nữa thì xong}, [phút nữa thì từng chỗ của bếp rảnh]).
-    """
-    ordered = kitchen_order(orders, now)
-    slots = [remaining_minutes(o, now) for o in ordered if o.status == OrderStatus.PREPARING.value]
-    slots += [0.0] * max(capacity - len(slots), 0)
-    heapq.heapify(slots)
-
-    finish: dict[int, float] = {}
-    for o in ordered:
-        if o.status != OrderStatus.CONFIRMED.value:
-            continue
-        start = heapq.heappop(slots)       # chỗ trống sớm nhất của bếp
-        finish[o.id] = start + _prep(o)
-        heapq.heappush(slots, finish[o.id])
-    return finish, sorted(slots)
-
-
 def lock_station(db: Session, station_id: int) -> None:
     """Khóa hàng đợi bếp của một chi nhánh đến hết transaction (PostgreSQL).
 
@@ -153,8 +128,3 @@ def start_preparing(order: Order) -> None:
     """Bếp bấm "Bắt đầu làm": lúc này mới có giờ hẹn xong = bây giờ + số phút của đơn."""
     order.estimated_ready_at = now_utc() + timedelta(minutes=_prep(order))
 
-
-def wait_minutes_for_new_order(db: Session, station_id: int) -> int:
-    """Một đơn mới vào bếp lúc này phải chờ bao lâu mới bắt đầu được làm (trang chủ)."""
-    _, slots = schedule(kitchen_orders(db, station_id), ASSUMED_PARALLEL_ORDERS, now_utc())
-    return math.ceil(slots[0]) if slots else 0

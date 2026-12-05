@@ -349,15 +349,14 @@ def test_order_prep_minutes_formula():
     assert order_prep_minutes([(1, 10)]) == 3             # 10 cây kem: 1 + 2
 
 
-def test_wait_times_public(client):
+def test_queue_counts_public(client):
     for _ in range(3):
         in_kitchen(client)
     place(client)                                         # đơn treo không tính
-    r = client.get("/api/orders/wait-times")              # không cần token
+    r = client.get("/api/orders/queue-counts")            # không cần token
     assert r.status_code == 200
-    # 3 đơn x 7 phút (burger 5 + đóng gói 2), bếp làm 2 đơn cùng lúc: 2 đơn đầu xong ở phút 7,
-    # nên đơn mới có chỗ sau 7 phút, + 7 phút cho một đơn điển hình
-    assert r.json() == [{"station_id": 1, "queue_count": 3, "estimated_minutes": 14}]
+    # Chỉ có số đơn đang chờ, không ước lượng số phút
+    assert r.json() == [{"station_id": 1, "queue_count": 3}]
 
 
 def test_admin_stats_and_recent(client):

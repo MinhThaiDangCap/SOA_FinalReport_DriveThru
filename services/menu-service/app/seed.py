@@ -22,7 +22,7 @@ RETIRED_SAMPLE_STATIONS = [f"{BRAND} Thủ Đức", f"{BRAND} Bình Thạnh"]
 
 CATEGORIES = ["Burger", "Gà rán", "Món ăn kèm", "Đồ uống", "Tráng miệng"]
 
-# Số phút làm 1 phần món, theo danh mục (dùng để ước lượng thời gian chờ)
+# Số phút làm 1 phần món, theo danh mục (dùng để tính giờ hẹn xong khi bếp bắt đầu làm)
 PREP_MINUTES_BY_CATEGORY = {
     "Burger": 5,
     "Gà rán": 7,

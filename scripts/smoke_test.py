@@ -166,7 +166,7 @@ def main():
                token=kitchen, body={"status": st})
     expect(api, "Trạm 2 giao đơn thứ 2", "PATCH", f"/api/orders/{quick['id']}/status", 200,
            token=delivery, body={"status": "COMPLETED"})
-    expect(api, "Thời gian chờ các cửa hàng", "GET", "/api/orders/wait-times", 200)
+    expect(api, "Số đơn đang chờ các cửa hàng", "GET", "/api/orders/queue-counts", 200)
 
     print("\n6. Khách đánh giá (feedback-service gọi order-service)")
     expect(api, "Đánh giá 1 sao không lý do bị chặn", "POST", "/api/reviews", 422,

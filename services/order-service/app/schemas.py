@@ -159,10 +159,9 @@ class StationOrderStats(BaseModel):
     today_revenue: int
 
 
-class StationWaitTime(BaseModel):
+class StationQueue(BaseModel):
     station_id: int
-    queue_count: int          # số đơn đang chờ làm / chờ giao
-    estimated_minutes: int    # thời gian chờ ước tính cho đơn mới
+    queue_count: int          # số đơn đã trả tiền, bếp chưa làm xong
 
 
 class InternalOrderOut(BaseModel):

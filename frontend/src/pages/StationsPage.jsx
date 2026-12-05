@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom'
 
 import { errorMessage } from '../api/client.js'
 import { getStations } from '../api/menu.js'
-import { getMyOrders, getWaitTimes } from '../api/orders.js'
+import { getMyOrders, getQueueCounts } from '../api/orders.js'
 import { getStationStats } from '../api/reviews.js'
 import Icon from '../components/Icon.jsx'
 import LicensePlate from '../components/LicensePlate.jsx'
 import { formatPrice, STATUS_LABEL } from '../format.js'
 
 const STEPS = [
-  { icon: 'mapPin', title: 'Chọn cửa hàng', text: 'Chọn chi nhánh gần tuyến đường của bạn, xem menu và thời gian chờ.' },
+  { icon: 'mapPin', title: 'Chọn cửa hàng', text: 'Chọn chi nhánh gần tuyến đường của bạn, xem menu và số đơn đang chờ.' },
   { icon: 'ticket', title: 'Đặt trước, nhận mã', text: 'Đặt món trên web, nhận mã nhận món 4 số. Chưa cần trả tiền.' },
   { icon: 'card', title: 'Trạm 1: đọc mã, thanh toán', text: 'Đọc mã cho nhân viên, trả tiền mặt hoặc ZaloPay. Bếp làm món ngay, bạn chờ ở bãi.' },
   { icon: 'car', title: 'Trạm 2: nhận món', text: 'Món xong, web mời bạn ra trạm 2. Đọc mã, nhận túi món đúng xe.' },
@@ -142,12 +142,9 @@ function StationCard({ station, wait, rating }) {
       )}
 
       <div className="station-facts">
-        <span className="with-icon" title="Ước tính cho đơn đặt bây giờ">
+        <span className="with-icon" title="Số đơn đã thanh toán, bếp chưa làm xong">
           <Icon name="timer" size={17} />
-          <span>
-            ~{wait?.estimated_minutes ?? 7} phút
-            <small> · {wait?.queue_count ?? 0} đơn đang chờ</small>
-          </span>
+          <span>{wait?.queue_count ?? 0} đơn đang chờ</span>
         </span>
         {rating && rating.total_reviews > 0 ? (
           <span className="station-rating with-icon">
@@ -194,7 +191,7 @@ export default function StationsPage() {
         ).then((pairs) => !cancelled && setRatings(Object.fromEntries(pairs)))
       })
       .catch((err) => !cancelled && setError(errorMessage(err)))
-    getWaitTimes()
+    getQueueCounts()
       .then((list) => !cancelled && setWaits(Object.fromEntries(list.map((w) => [w.station_id, w]))))
       .catch(() => {})
     return () => {

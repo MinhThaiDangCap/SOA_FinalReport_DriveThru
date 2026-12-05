@@ -66,7 +66,7 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 - **Thứ tự bếp làm:** đơn đang làm → đơn đã chờ quá 10 phút (ai vào trước làm trước, để đơn lâu không bị chen mãi) → còn lại **đơn làm nhanh trước**. Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình giảm.
 - **Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm":** giờ bắt đầu + số phút của đơn. Đơn đã trả tiền mà bếp chưa làm thì chưa có giờ hẹn, khách thấy "Đã thanh toán, đơn đang chờ bếp" (bếp tự chọn đơn để làm nên đoán trước giờ xong dễ sai).
 - Khách thấy "Dự kiến xong lúc …" ở trang đơn từ lúc bếp bắt đầu làm; màn hình bếp tô đỏ đơn trễ hẹn.
-- Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) chỉ là ước lượng: giả sử bếp làm 2 đơn cùng lúc (hằng số trong code, không phải giới hạn thật), xếp lần lượt các đơn đang chờ vào 2 chỗ đó, đơn nào cũng lấy chỗ trống sớm nhất, rồi cộng một đơn điển hình 7 phút. Code: `services/order-service/app/estimate.py`.
+- Trang chủ chỉ hiện **số đơn đang chờ bếp** của từng cửa hàng, không đoán trước số phút chờ cho đơn chưa đặt. Code: `services/order-service/app/estimate.py`.
 
 ---
 
@@ -357,7 +357,7 @@ Bếp bấm "Không làm được món" trên đúng đơn đó (trước hay sa
 Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" khách mới được mời ra trạm 2, nên trạm 2 lúc nào cũng giao được ngay.
 
 **Thời gian chờ của một đơn tính thế nào?**
-Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm": giờ bấm + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Trước đó khách thấy "đang chờ bếp", vì bếp tự chọn đơn để làm nên đoán trước dễ hứa sai. Riêng con số "chờ khoảng X phút" ở trang chủ là ước lượng: giả sử bếp làm 2 đơn cùng lúc, xếp các đơn đang chờ vào chỗ rảnh sớm nhất (đơn nhanh trước), cộng thêm một đơn điển hình 7 phút.
+Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm": giờ bấm + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Trước đó khách thấy "đang chờ bếp", vì bếp tự chọn đơn để làm nên đoán trước dễ hứa sai. Trang chủ không hiện số phút chờ, chỉ hiện số đơn đang chờ bếp để khách tự chọn cửa hàng vắng hơn.
 
 **Sao admin không xem được từng đơn?**
 Admin quản lý cả chuỗi nên chỉ cần số liệu tổng (doanh thu, số đơn, tỉ lệ nhận trễ theo cửa hàng). Theo dõi từng đơn là việc của quản lý cửa hàng; API đơn hàng trả `403` với `ADMIN`, nên admin cũng không gọi thẳng API để xem được.
