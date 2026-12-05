@@ -427,6 +427,11 @@ def test_manager_does_not_run_stations_and_sees_only_its_stats(client):
     assert client.get("/api/orders/kitchen", headers=mod1).status_code == 403
     assert client.get(f"/api/orders/{oid}", headers=mod1).status_code == 200
     assert client.get(f"/api/orders/{oid}", headers=mod2).status_code == 403
+    # Chỉ xem: bảng đơn đang xử lý và đơn đã xong của cửa hàng mình (UC27)
+    queue = client.get("/api/orders/queue", headers=mod1)
+    assert queue.status_code == 200 and oid in [o["id"] for o in queue.json()]
+    assert oid not in [o["id"] for o in client.get("/api/orders/queue", headers=mod2).json()]
+    assert client.get("/api/orders/recent", headers=mod1).status_code == 200
     oid = in_kitchen(client)
     assert set_status(client, oid, "PREPARING", mod1).status_code == 403
     assert report(client, oid, headers=mod1).status_code == 403

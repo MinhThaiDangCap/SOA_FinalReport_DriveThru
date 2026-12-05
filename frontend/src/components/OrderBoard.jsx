@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { errorMessage } from '../api/client.js'
-import { getQueue, getRecentOrders, updateOrderStatus } from '../api/staff.js'
+import { getQueue, getRecentOrders } from '../api/staff.js'
 import { formatDateTime, formatDuration, formatPrice, formatTime, METHOD_LABEL, minutesUntil, STATUS_LABEL } from '../format.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icon.jsx'
@@ -37,22 +37,6 @@ function byPriority(a, b) {
   const ta = new Date((aa && a.arrived_at) || a.created_at).getTime()
   const tb = new Date((ba && b.arrived_at) || b.created_at).getTime()
   return ta - tb
-}
-
-/** Hành động kế tiếp admin bấm hộ được: bếp (bắt đầu / xong) và trạm 2 (giao).
- * Bước trạm 1 (đọc mã, thu tiền) làm ở màn hình nhân viên trạm 1. */
-function nextAction(order) {
-  switch (order.status) {
-    case 'CONFIRMED':
-      return { label: 'Bắt đầu làm', run: () => updateOrderStatus(order.id, 'PREPARING') }
-    case 'PREPARING':
-      return { label: 'Món đã xong', run: () => updateOrderStatus(order.id, 'READY') }
-    case 'READY':
-    case 'ARRIVED':
-      return { label: 'Đã giao', run: () => updateOrderStatus(order.id, 'COMPLETED') }
-    default:
-      return null
-  }
 }
 
 // Mệnh giá hay gặp để bấm nhanh số tiền khách đưa
@@ -132,8 +116,8 @@ export function CashDialog({ order, busy, onConfirm, onCancel, confirmLabel }) {
   )
 }
 
-function Ticket({ order, stationName, flash, busy, onAction, onTimeline }) {
-  const action = nextAction(order)
+/** Thẻ đơn chỉ để xem: quản lý cửa hàng không làm thay bếp / trạm 2. */
+function Ticket({ order, stationName, flash, onTimeline }) {
   const waited = minutesSince(order.created_at)
   const arrived = hasArrived(order)
   const carWait = order.arrived_at ? minutesSince(order.arrived_at) : null
@@ -191,16 +175,6 @@ function Ticket({ order, stationName, flash, busy, onAction, onTimeline }) {
           </>
         )}
       </div>
-      {action && (
-        <button
-          type="button"
-          className="btn btn-block btn-small"
-          disabled={busy}
-          onClick={() => onAction(order, action)}
-        >
-          {busy ? 'Đang xử lý...' : action.label}
-        </button>
-      )}
     </li>
   )
 }
@@ -214,11 +188,8 @@ export default function OrderBoard({ stationId, stationNames }) {
   const [recent, setRecent] = useState([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [busyId, setBusyId] = useState(null)
   const [updatedAt, setUpdatedAt] = useState(null)
   const seen = useRef(null)
-  const [cashFor, setCashFor] = useState(null) // { order, action } khi đang mở hộp thu tiền
-  const [done, setDone] = useState('')
   // Thông báo trong nút chuông: đơn mới và xe đã tới. Mỗi đơn chỉ báo xe tới một lần.
   const announced = useRef(new Set())
   const [events, setEvents] = useState([])
@@ -296,31 +267,6 @@ export default function OrderBoard({ stationId, stationNames }) {
   }, [load])
 
   const closeTimeline = useCallback(() => setTimelineOf(null), [])
-
-  async function runAction(order, action) {
-    setBusyId(order.id)
-    setNotice('')
-    try {
-      await action.run()
-      if (action.cash) {
-        setDone(`Đã thu ${formatPrice(order.total_amount)} của xe ${formatPlate(order.license_plate)} (đơn #${order.id}) và giao món.`)
-      }
-      setCashFor(null)
-      await load()
-    } catch (err) {
-      setNotice(`Đơn #${order.id}: ${errorMessage(err)}`)
-      setCashFor(null)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  function handleAction(order, action) {
-    setDone('')
-    // Thu tiền mặt: mở hộp xác nhận riêng thay vì bấm là xong
-    if (action.cash) setCashFor({ order, action })
-    else runAction(order, action)
-  }
 
   // Bấm một thông báo: đánh dấu đã đọc, bỏ lọc nếu đơn bị ẩn, cuộn tới thẻ đơn và nháy sáng
   function pickEvent(ev) {
@@ -411,20 +357,6 @@ export default function OrderBoard({ stationId, stationNames }) {
 
       {error && <div className="form-error" role="alert">Mất kết nối: {error}</div>}
       {notice && <div className="form-error" role="alert">{notice}</div>}
-      {done && (
-        <div className="form-success" role="status">
-          <Icon name="check" size={18} strokeWidth={2.4} /> {done}
-        </div>
-      )}
-
-      {cashFor && (
-        <CashDialog
-          order={cashFor.order}
-          busy={busyId === cashFor.order.id}
-          onConfirm={() => runAction(cashFor.order, cashFor.action)}
-          onCancel={() => setCashFor(null)}
-        />
-      )}
 
       {timelineOf && (
         <OrderTimeline
@@ -453,8 +385,6 @@ export default function OrderBoard({ stationId, stationNames }) {
                       order={o}
                       stationName={multiStation ? nameOf(o.station_id) : ''}
                       flash={flashId === o.id}
-                      busy={busyId === o.id}
-                      onAction={handleAction}
                       onTimeline={setTimelineOf}
                     />
                   ))}
