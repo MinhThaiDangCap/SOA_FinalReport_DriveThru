@@ -8,7 +8,7 @@ Tài liệu này được tổng hợp **nhất quán 100% với mã nguồn th�
 
 Mô hình vận hành **2 trạm**: khách **đặt món trước** trên web (chưa trả tiền) và nhận **mã nhận món** 4 số → tới **trạm 1** đọc mã, nhân viên đối chiếu biển số, khách **thanh toán** → đơn **vào bếp**, xe chờ ở bãi → **món đã xong**, khách ra **trạm 2** đọc mã **nhận món**.
 
-> **Bản vẽ draw.io:** [`docs/diagrams/GoLane_ThietKe.drawio`](diagrams/GoLane_ThietKe.drawio), 14 trang: 1–5 sơ đồ use case (mục 1.3 → 1.7); 6 ERD tổng thể 16 bảng; 7 tham chiếu giữa các database (mục 2); 8–12 chi tiết từng database (mục 3); 13 kiến trúc microservice (mục 4); 14 máy trạng thái đơn hàng (mục 5). Ảnh PNG của từng trang nằm trong [`docs/diagrams/png/`](diagrams/png/). Mở file draw.io bằng [app.diagrams.net](https://app.diagrams.net) (File → Open from → Device) hoặc draw.io Desktop để chỉnh sửa.
+> **Bản vẽ draw.io:** [`docs/diagrams/GoLane_ThietKe.drawio`](diagrams/GoLane_ThietKe.drawio), 15 trang: 1–5 sơ đồ use case (mục 1.3 → 1.7); 6 ERD tổng thể 16 bảng; 7 tham chiếu giữa các database (mục 2); 8–12 chi tiết từng database (mục 3); 13 kiến trúc microservice (mục 4); 14 máy trạng thái đơn hàng (mục 5); 15 so sánh quản lý cửa hàng và quản trị viên (mục 1.7). Ảnh PNG của từng trang nằm trong [`docs/diagrams/png/`](diagrams/png/). Mở file draw.io bằng [app.diagrams.net](https://app.diagrams.net) (File → Open from → Device) hoặc draw.io Desktop để chỉnh sửa.
 
 ### 1.1. Thuật ngữ dùng thống nhất
 
@@ -56,7 +56,7 @@ Mọi tác nhân đều dùng **UC01 Đăng nhập** (khách hàng còn có **UC
 ![Sơ đồ use case tổng quát](diagrams/png/01_usecase_tong_quat.png)
 
 - Quản lý cửa hàng **kế thừa** (mũi tên tam giác rỗng) nhân viên trạm 1, bếp, nhân viên trạm 2: làm thay được mọi việc của ba vai trò này (chỉ ở cửa hàng mình), thêm phần giám sát cửa hàng.
-- Quản trị viên **không** vận hành đơn; chỉ giám sát (số liệu tổng) và quản trị cả chuỗi.
+- Quản trị viên **không** vận hành đơn; chỉ giám sát (số liệu tổng) và quản trị cả chuỗi bằng bộ use case riêng (UC30, UC31, UC35 – UC40).
 
 ### 1.4. Sơ đồ use case chi tiết: Khách hàng
 
@@ -72,11 +72,17 @@ Quản lý cửa hàng **kế thừa** cả ba vai trò nên làm thay được 
 
 ![Use case quản lý cửa hàng](diagrams/png/04_usecase_quan_ly_cua_hang.png)
 
+Mọi use case của quản lý cửa hàng (UC21 – UC29) chỉ áp dụng cho **cửa hàng của mình** và xem được **từng đơn**. Ngoài ra quản lý kế thừa toàn bộ việc vận hành đơn của trạm 1, bếp, trạm 2 (mục 1.5).
+
 ### 1.7. Sơ đồ use case chi tiết: Quản trị viên (cả chuỗi, chỉ số liệu tổng)
 
 ![Use case quản trị viên](diagrams/png/05_usecase_quan_tri_vien.png)
 
-Cùng một use case nhưng **phạm vi khác nhau**: quản lý cửa hàng chỉ làm trên cửa hàng mình; quản trị viên làm trên cả chuỗi nhưng với UC24, UC25 chỉ nhận **số liệu tổng** (không có danh sách từng đơn). Quản trị viên **không** có UC11–UC20, UC32–UC34 (vận hành đơn) và UC23 (hành trình từng đơn).
+Quản trị viên có **bộ use case riêng** (UC30, UC31, UC35 – UC40), không dùng chung với quản lý cửa hàng: làm trên **toàn chuỗi** nhưng chỉ thấy **số liệu tổng**, không vận hành và không xem từng đơn (API đơn hàng trả `403`). Chỉ quản trị viên được sửa thực đơn chung, tạo / xóa mã giảm giá, thêm / đóng cửa hàng và tạo tài khoản quản lý cửa hàng.
+
+**So sánh quản lý cửa hàng và quản trị viên:**
+
+![So sánh quản lý cửa hàng và quản trị viên](diagrams/png/15_so_sanh_quan_ly_va_quan_tri.png)
 
 Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia use case; đường đứt có mũi tên là quan hệ giữa các use case. Tên use case là **mục tiêu của người dùng**, bắt đầu bằng động từ, dùng đúng thuật ngữ ở mục 1.1. `«include»` là bước luôn có (nhận đơn luôn phải tìm đơn; làm món luôn kèm in phiếu; đặt món luôn chọn món từ thực đơn; duyệt "Tắt món" luôn tắt món). `«extend»` chỉ xảy ra khi có điều kiện (khách nhập mã giảm giá; khách trả tiền mặt).
 ### 1.8. Bảng phân quyền: tác nhân × use case
@@ -105,27 +111,33 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC18 In phiếu đơn | | | CH | | CH | |
 | UC19 Báo hết món | | | CH | | | |
 | UC20 Giao món | | | | CH | CH | |
-| UC21 Duyệt báo hết món | | | | | CH | ✔ |
-| UC22 Bật / tắt món tại cửa hàng | | | | | CH | ✔ |
+| UC21 Duyệt báo hết món của bếp | | | | | CH | |
+| UC22 Bật / tắt món tại cửa hàng mình | | | | | CH | |
 | UC23 Theo dõi hành trình đơn | | | | | CH | |
-| UC24 Xem báo cáo đơn nhận trễ | | | | | CH | Tổng |
-| UC25 Xem thống kê | | | | | CH | Tổng |
-| UC26 Xem đánh giá | | CH | | | CH | ✔ |
-| UC27 Quản lý cửa hàng | | | | | CH (chỉ sửa) | ✔ (thêm, sửa, đóng) |
-| UC28 Quản lý tài khoản nhân viên | | | | | CH (trạm 1, trạm 2, bếp) | ✔ (kể cả quản lý cửa hàng) |
-| UC29 Bật / tắt mã giảm giá tại cửa hàng | | | | | CH | ✔ |
-| UC30 Quản lý thực đơn | | | | | | ✔ |
-| UC31 Quản lý mã giảm giá | | | | | | ✔ |
+| UC24 Xem đơn bếp nhận trễ (kèm từng đơn) | | | | | CH | |
+| UC25 Xem doanh thu, số đơn của cửa hàng mình | | | | | CH | |
+| UC26 Xem đánh giá của cửa hàng mình | | CH | | | CH | |
+| UC27 Sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình | | | | | CH | |
+| UC28 Tạo / khóa tài khoản trạm 1, bếp, trạm 2 của cửa hàng mình | | | | | CH | |
+| UC29 Bật / tắt mã giảm giá tại cửa hàng mình | | | | | CH | |
+| UC30 Quản lý thực đơn chung | | | | | | ✔ |
+| UC31 Tạo / sửa / xóa mã giảm giá, bật / tắt theo chuỗi hoặc từng cửa hàng | | | | | | ✔ |
 | UC32 Báo không làm được món | | | CH | | CH | |
 | UC33 Gọi khách đổi món | | CH | | | CH | |
 | UC34 Thu / trả tiền chênh lệch | | | | CH | CH | |
+| UC35 Thêm / sửa / đóng cửa hàng | | | | | | ✔ |
+| UC36 Quản lý tài khoản mọi cửa hàng (kể cả tạo quản lý cửa hàng) | | | | | | ✔ |
+| UC37 Xem thống kê toàn chuỗi | | | | | | Tổng |
+| UC38 Xem tỉ lệ đơn nhận trễ theo từng cửa hàng | | | | | | Tổng |
+| UC39 Xem đánh giá của mọi cửa hàng | | | | | | ✔ |
+| UC40 Duyệt báo hết món, bật / tắt món ở mọi cửa hàng | | | | | | ✔ |
 
 ### 1.9. Bảng đặc tả use case
 
 | Mã | Tên use case | Tác nhân | Service xử lý | Nghiệp vụ chính |
 |---|---|---|---|---|
 | **UC01** | Đăng nhập | Tất cả | `auth-service` | Mật khẩu băm `bcrypt`; cấp JWT (`sub`, `role`, `station_id`) và refresh token. Tài khoản bị khóa không đăng nhập được. |
-| **UC02** | Đăng ký tài khoản | Khách hàng | `auth-service` | Đăng ký công khai luôn là `CUSTOMER`. Tài khoản nhân viên do quản lý / quản trị viên tạo (UC28). |
+| **UC02** | Đăng ký tài khoản | Khách hàng | `auth-service` | Đăng ký công khai luôn là `CUSTOMER`. Tài khoản nhân viên do quản lý cửa hàng (UC28) hoặc quản trị viên (UC36) tạo. |
 | **UC03** | Xem cửa hàng và thời gian chờ | Khách hàng | `menu-service`, `order-service`, `feedback-service` | Danh sách cửa hàng đang mở, giờ mở cửa, điểm đánh giá, số đơn đang chờ và **số phút chờ ước tính** (giả sử bếp làm 2 đơn cùng lúc, xếp các đơn đã thanh toán vào chỗ rảnh sớm nhất + một đơn điển hình 7 phút). |
 | **UC04** | Xem thực đơn | Khách hàng | `menu-service` | Món theo danh mục, món đã tắt tại cửa hàng hiện "Hết món" và không chọn được. |
 | **UC05** | Đặt món trước | Khách hàng | `order-service`, `menu-service` | Nhập biển số, số điện thoại, chọn tới trong 15 / 30 / 45 phút. Giá, số phút làm và tình trạng món lấy từ `menu-service`. Đơn ở `HOLD`, nhận **mã nhận món**. Giữ đơn tới giờ hẹn + 10 phút. **Chưa thu tiền.** |
@@ -144,20 +156,26 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC18** | In phiếu đơn | Bếp, Quản lý cửa hàng | `order-service` | Phiếu 80mm (mã nhận món, biển số, món) dán lên túi; tự in khi có đơn mới nếu bật. |
 | **UC19** | Báo hết món | Bếp | `menu-service` | Gửi báo (`sold_out_reports`, `PENDING`) cho cửa hàng mình kèm ghi chú; bếp **không** tự tắt món. Báo trùng món đang chờ thì không tạo báo mới. Báo hiện ngay ở trạm 1 (UC15) và ở quản lý (UC21). |
 | **UC20** | Giao món | Nhân viên trạm 2, Quản lý cửa hàng | `order-service` | Danh sách đơn đã xong; khách đọc mã nhận món, đối chiếu biển số, `READY → COMPLETED`. Đơn đã bị sửa thì thu / trả tiền chênh lệch trước (UC34). |
-| **UC21** | Duyệt báo hết món | Quản lý cửa hàng, Quản trị viên | `menu-service` | Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
-| **UC22** | Bật / tắt món tại cửa hàng | Quản lý cửa hàng, Quản trị viên | `menu-service` | Đổi `station_item_availability.is_available`. Tắt món thì các báo hết món đang chờ của món đó tự được duyệt. Bếp không có quyền này. |
+| **UC21** | Duyệt báo hết món của bếp | Quản lý cửa hàng | `menu-service` | Chỉ báo của cửa hàng mình. Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
+| **UC22** | Bật / tắt món tại cửa hàng mình | Quản lý cửa hàng | `menu-service` | Đổi `station_item_availability.is_available` của cửa hàng mình. Tắt món thì các báo hết món đang chờ của món đó tự được duyệt. Bếp không có quyền này. |
 | **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt món trước → nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
-| **UC24** | Xem báo cáo đơn nhận trễ | Quản lý cửa hàng, Quản trị viên | `order-service` | Đơn từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Quản lý: số liệu tổng + từng đơn (giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao). Quản trị viên: chỉ số liệu tổng toàn chuỗi và theo từng cửa hàng. |
-| **UC25** | Xem thống kê | Quản lý cửa hàng, Quản trị viên | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá theo cửa hàng. |
-| **UC26** | Xem đánh giá | Nhân viên trạm 1, Quản lý cửa hàng, Quản trị viên | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) theo cửa hàng. |
-| **UC27** | Quản lý cửa hàng | Quản lý cửa hàng, Quản trị viên | `menu-service` | Quản lý: sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình (không mở / đóng cửa hàng). Quản trị viên: thêm, sửa, cho ngừng hoạt động mọi cửa hàng. |
-| **UC28** | Quản lý tài khoản nhân viên | Quản lý cửa hàng, Quản trị viên | `auth-service` | Tạo, khóa / mở khóa tài khoản. Quản lý: nhân viên trạm 1, trạm 2, bếp của cửa hàng mình. Quản trị viên: thêm cả quản lý cửa hàng, ở mọi cửa hàng. |
-| **UC29** | Bật / tắt mã giảm giá tại cửa hàng | Quản lý cửa hàng, Quản trị viên | `order-service` | Ghi / xóa dòng `coupon_station_off`; mã tắt tại cửa hàng thì khách đặt ở đó không dùng được. |
-| **UC30** | Quản lý thực đơn | Quản trị viên | `menu-service` | Danh mục; món (tên, mô tả, giá, ảnh, số phút làm `prep_minutes`, ngừng bán). Áp dụng cho cả chuỗi. |
-| **UC31** | Quản lý mã giảm giá | Quản trị viên | `order-service` | Tạo, sửa, xóa mã; bật / tắt mã cho cả chuỗi; xem cửa hàng nào đã tắt mã. |
+| **UC24** | Xem đơn bếp nhận trễ (kèm từng đơn) | Quản lý cửa hàng | `order-service` | Đơn từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Số liệu tổng **và từng đơn** của cửa hàng mình: giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao. |
+| **UC25** | Xem doanh thu, số đơn của cửa hàng mình | Quản lý cửa hàng | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá của cửa hàng mình. |
+| **UC26** | Xem đánh giá của cửa hàng mình | Nhân viên trạm 1, Quản lý cửa hàng | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) của cửa hàng mình. |
+| **UC27** | Sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình | Quản lý cửa hàng | `menu-service` | Chỉ cửa hàng mình (cửa hàng khác trả 403). **Không** mở / đóng cửa hàng: trường `is_active` gửi lên bị bỏ qua. |
+| **UC28** | Tạo / khóa tài khoản trạm 1, bếp, trạm 2 của cửa hàng mình | Quản lý cửa hàng | `auth-service` | Chỉ vai trò `STAFF`, `DELIVERY`, `KITCHEN` của cửa hàng mình; **không** tạo được quản lý cửa hàng khác. |
+| **UC29** | Bật / tắt mã giảm giá tại cửa hàng mình | Quản lý cửa hàng | `order-service` | Ghi / xóa dòng `coupon_station_off` của cửa hàng mình; mã tắt tại cửa hàng thì khách đặt ở đó không dùng được. Không tạo / sửa / xóa mã. |
+| **UC30** | Quản lý thực đơn chung | Quản trị viên | `menu-service` | Danh mục; món (tên, mô tả, giá, ảnh, số phút làm `prep_minutes`, ngừng bán). Áp dụng cho cả chuỗi. |
+| **UC31** | Tạo / sửa / xóa mã giảm giá, bật / tắt theo chuỗi hoặc từng cửa hàng | Quản trị viên | `order-service` | Tạo, sửa, xóa mã; bật / tắt mã cho cả chuỗi hoặc tại một cửa hàng bất kỳ; xem cửa hàng nào đã tắt mã. |
 | **UC32** | Báo không làm được món | Bếp, Quản lý cửa hàng | `order-service`, `menu-service` | Trên phiếu đơn **đã thanh toán, chưa xong** (`CONFIRMED` hoặc `PREPARING`, kể cả sau khi bấm Bắt đầu làm): chọn món trong đơn, ghi lý do → tạo `order_issues` (`OPEN`). Các món khác vẫn làm; chưa xử lý xong thì **không bấm được Món đã xong**. Tích "món đã hết hẳn" thì gửi luôn **Báo hết món** (UC19). Bếp **không** tự đổi món hay hủy đơn. |
 | **UC33** | Gọi khách đổi món | Nhân viên trạm 1, Quản lý cửa hàng | `order-service`, `menu-service` | Hộp "Đơn cần gọi khách" (có tiếng báo) hiện mã nhận món, biển số, **số điện thoại**, món không làm được. Gọi khách rồi ghi: **đổi món** (chỉ món còn hàng, cùng số lượng), **bỏ món** (đơn còn món khác) hoặc **hủy đơn**. Có hiệu lực ngay, không cần quản lý duyệt; tính lại tiền (giữ cách giảm của mã giảm giá) và `settle_amount`; ghi lịch sử người sửa. Bếp thấy nhãn **ĐÃ SỬA**, in lại phiếu, bấm **Đã xem thay đổi** mới bấm được Món đã xong; đơn bị hủy hiện trong bếp tới khi bếp bấm Đã xem. |
 | **UC34** | Thu / trả tiền chênh lệch | Nhân viên trạm 2, Quản lý cửa hàng | `order-service` | Đơn đã sửa: thẻ đơn và hộp giao món hiện "Thu thêm X" / "Trả lại X"; bấm Đã giao là ghi nhận đã thu / trả (`settled_at`). Đơn bị hủy: hộp "cần trả lại tiền", trả lại toàn bộ rồi bấm Đã trả. Luôn bằng **tiền mặt**, kể cả đơn trả ZaloPay. |
+| **UC35** | Thêm / sửa / đóng cửa hàng | Quản trị viên | `menu-service` | Thêm cửa hàng, sửa mọi thông tin, cho ngừng hoạt động (xóa mềm: đơn cũ vẫn giữ `station_id`). Cửa hàng ngừng hoạt động không hiện với khách. |
+| **UC36** | Quản lý tài khoản mọi cửa hàng (kể cả tạo quản lý cửa hàng) | Quản trị viên | `auth-service` | Tạo, khóa / mở khóa tài khoản `STAFF`, `DELIVERY`, `KITCHEN`, `MANAGER` ở mọi cửa hàng. |
+| **UC37** | Xem thống kê toàn chuỗi | Quản trị viên | `order-service`, `feedback-service` | Doanh thu, số đơn, điểm đánh giá của cả chuỗi và từng cửa hàng; **chỉ số liệu tổng**, không có danh sách đơn. |
+| **UC38** | Xem tỉ lệ đơn nhận trễ theo từng cửa hàng | Quản trị viên | `order-service` | Số đơn nhận trễ, tỉ lệ, thời gian chờ trung bình / lâu nhất của cả chuỗi và từng cửa hàng; **không** có danh sách từng đơn. |
+| **UC39** | Xem đánh giá của mọi cửa hàng | Quản trị viên | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực của từng cửa hàng trong chuỗi. |
+| **UC40** | Duyệt báo hết món, bật / tắt món ở mọi cửa hàng | Quản trị viên | `menu-service` | Như UC21, UC22 nhưng ở mọi cửa hàng, dùng khi cửa hàng chưa có quản lý hoặc cần hỗ trợ. |
 
 ---
 

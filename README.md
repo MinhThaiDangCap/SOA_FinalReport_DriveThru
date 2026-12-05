@@ -24,7 +24,7 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
 
 ![Kiến trúc microservice GoLane](docs/diagrams/png/13_kien_truc_microservice.png)
 
-Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy trạng thái đơn) nằm trong [`docs/diagrams/GoLane_ThietKe.drawio`](docs/diagrams/GoLane_ThietKe.drawio) (14 trang) và ảnh PNG ở [`docs/diagrams/png/`](docs/diagrams/png/); giải thích chi tiết ở [`docs/THIET_KE_HE_THONG_USECASE_ERD.md`](docs/THIET_KE_HE_THONG_USECASE_ERD.md).
+Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy trạng thái đơn) nằm trong [`docs/diagrams/GoLane_ThietKe.drawio`](docs/diagrams/GoLane_ThietKe.drawio) (15 trang) và ảnh PNG ở [`docs/diagrams/png/`](docs/diagrams/png/); giải thích chi tiết ở [`docs/THIET_KE_HE_THONG_USECASE_ERD.md`](docs/THIET_KE_HE_THONG_USECASE_ERD.md).
 
 
 | Service | Cổng | Database | Chức năng |
