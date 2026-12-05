@@ -365,12 +365,12 @@ def ready_orders(
     return db.scalars(stmt.order_by(Order.updated_at.asc(), Order.id.asc())).all()
 
 
-# ---------- Admin / nhân viên: tất cả đơn đang xử lý ----------
+# ---------- Nhân viên / quản lý cửa hàng (chỉ xem): tất cả đơn đang xử lý ----------
 @router.get("/queue", response_model=list[OrderOut])
 def station_queue(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status.in_(ACTIVE_STATUSES))
@@ -391,13 +391,13 @@ def queue_counts(db: Session = Depends(get_db)):
     return [StationQueue(station_id=station_id, queue_count=count) for station_id, count in rows]
 
 
-# ---------- Nhân viên / bếp / admin: đơn đã xong gần đây ----------
+# ---------- Nhân viên / bếp / quản lý cửa hàng (chỉ xem): đơn đã xong gần đây ----------
 @router.get("/recent", response_model=list[OrderOut])
 def recent_orders(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
 ):
     station_id = station_of(user, station_id)
     done = (S.COMPLETED.value, S.CANCELLED.value)
