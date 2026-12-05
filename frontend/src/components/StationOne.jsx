@@ -193,7 +193,7 @@ function IssueBox({ orders, onResolve }) {
                   <Icon name="phone" size={18} /> {o.contact_phone || 'Không có số'}
                 </div>
                 <div className="ticket-flag flag-soldout">
-                  Không làm được: {issue.quantity}× {issue.item_name}
+                  {shortText(o, issue)}
                   {issue.note ? ` (${issue.note})` : ''} · {reportedAgo(issue.reported_at)}
                 </div>
                 <p className="muted">
@@ -213,6 +213,13 @@ function IssueBox({ orders, onResolve }) {
   )
 }
 
+/** "Bếp không làm được 3× Burger bò" hoặc "Bếp chỉ làm được 2/3 Burger bò, thiếu 1". */
+function shortText(order, issue) {
+  const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
+  if (!line || issue.quantity >= line.quantity) return `Bếp không làm được ${issue.quantity}× ${issue.item_name}`
+  return `Bếp chỉ làm được ${line.quantity - issue.quantity}/${line.quantity} ${issue.item_name}, thiếu ${issue.quantity}`
+}
+
 /** Trạm 1 ghi lựa chọn của khách: đổi món (sang một hoặc nhiều món) / bỏ món / hủy đơn. Có hiệu lực ngay. */
 function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   const [action, setAction] = useState('SWAP')
@@ -220,7 +227,9 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   const [rows, setRows] = useState([{ id: '', qty: issue.quantity }])
   const [note, setNote] = useState('')
   const line = order.items.find((i) => i.menu_item_id === issue.menu_item_id)
-  const onlyItem = order.items.length === 1
+  const missing = Math.min(issue.quantity, line?.quantity ?? issue.quantity)
+  const partial = line && missing < line.quantity
+  const onlyItem = order.items.length === 1 && !partial
 
   useEffect(() => {
     getStationMenu(stationId)
@@ -238,8 +247,8 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
   // Ước tính (chưa tính lại mã giảm giá %); số chính xác do máy chủ tính khi lưu
   let diff = null
   if (action === 'SWAP' && swapReady && line)
-    diff = picked.reduce((s, r) => s + r.item.price * r.qty, 0) - line.unit_price * line.quantity
-  if (action === 'DROP' && line) diff = -line.unit_price * line.quantity
+    diff = picked.reduce((s, r) => s + r.item.price * r.qty, 0) - line.unit_price * missing
+  if (action === 'DROP' && line) diff = -line.unit_price * missing
   if (action === 'CANCEL_ORDER') diff = -paid
 
   return (
@@ -255,14 +264,14 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
       onCancel={onCancel}
     >
       <p>
-        Bếp không làm được <strong>{issue.quantity}× {issue.item_name}</strong>
+        <strong>{shortText(order, issue)}</strong>
         {issue.note ? <> ({issue.note})</> : null}. Gọi <strong>{order.contact_phone}</strong> rồi ghi lại
         lựa chọn của khách. Lưu là bếp thấy ngay.
       </p>
       <div className="issue-choices">
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'SWAP'} onChange={() => setAction('SWAP')} />
-          Đổi sang món khác (một hoặc nhiều món)
+          {partial ? `Đổi ${missing} phần thiếu sang món khác` : 'Đổi sang món khác'} (một hoặc nhiều món)
         </label>
         {action === 'SWAP' && (
           <div className="swap-rows">
@@ -314,7 +323,10 @@ function ResolveDialog({ order, issue, stationId, busy, onConfirm, onCancel }) {
         )}
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'DROP'} disabled={onlyItem} onChange={() => setAction('DROP')} />
-          Bỏ món này, trả lại tiền món{onlyItem ? ' (đơn chỉ có món này: chọn đổi hoặc hủy)' : ''}
+          {partial
+            ? `Bỏ ${missing} phần thiếu, trả lại tiền (đơn còn ${line.quantity - missing}× ${issue.item_name})`
+            : 'Bỏ món này, trả lại tiền món'}
+          {onlyItem ? ' (đơn chỉ có món này: chọn đổi hoặc hủy)' : ''}
         </label>
         <label className="radio-row">
           <input type="radio" name="act" checked={action === 'CANCEL_ORDER'} onChange={() => setAction('CANCEL_ORDER')} />

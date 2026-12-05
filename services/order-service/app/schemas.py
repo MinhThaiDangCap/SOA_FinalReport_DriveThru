@@ -127,6 +127,7 @@ class IssueCreate(BaseModel):
     """Bếp báo không làm được một món trong đơn đã thanh toán."""
     menu_item_id: int = Field(gt=0)
     note: str = Field(max_length=200)     # lý do, bắt buộc (trạm 1 đọc cho khách nghe)
+    can_make: int = Field(default=0, ge=0)  # còn làm được mấy phần (0 = không làm được phần nào)
 
     @field_validator("note")
     @classmethod

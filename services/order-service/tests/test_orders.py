@@ -727,6 +727,43 @@ def test_swap_one_item_for_several(client):
                                        "3× Coca-Cola, trạm 2 trả lại 20.000đ")
 
 
+def test_partial_shortage_only_missing_part_changes(client):
+    body = {**BODY, "items": [{"menu_item_id": 1, "quantity": 3}]}            # 3× Burger bò 45k
+    oid = in_kitchen(client, body)
+    send = lambda can: client.post(f"/api/orders/{oid}/issues", headers=KITCHEN1,
+                                   json={"menu_item_id": 1, "note": "Chỉ còn thịt cho 2 cái", "can_make": can})
+    assert send(3).status_code == 400                                       # làm đủ thì không phải báo
+    assert send(-1).status_code == 422
+    r = send(2)
+    assert r.status_code == 201
+    o = r.json()
+    assert o["issues"][0]["quantity"] == 1
+    assert o["history"][-1]["note"] == ("Bếp chỉ làm được 2/3 Burger bò, thiếu 1 (Chỉ còn thịt cho 2 cái), "
+                                       "chờ trạm 1 gọi khách")
+    issue = o["issues"][0]["id"]
+    # Đơn chỉ có món này nhưng vẫn còn 2 cái: bỏ phần thiếu được
+    o = resolve(client, oid, issue, "DROP").json()
+    assert [(i["item_name"], i["quantity"]) for i in o["items"]] == [("Burger bò", 2)]
+    assert o["total_amount"] == 90000 and o["settle_amount"] == -45000
+    assert o["history"][-1]["note"] == "Trạm 1 gọi khách: bỏ 1× Burger bò, trạm 2 trả lại 45.000đ"
+
+
+def test_partial_shortage_swap_missing_part(client):
+    body = {**BODY, "items": [{"menu_item_id": 1, "quantity": 3}]}
+    oid = in_kitchen(client, body)
+    issue = report(client, oid).json()["issues"][0]["id"]                   # mặc định: không làm được cái nào
+    assert client.get(f"/api/orders/{oid}", headers=STAFF1).json()["issues"][0]["quantity"] == 3
+    oid = in_kitchen(client, body)
+    r = client.post(f"/api/orders/{oid}/issues", headers=KITCHEN1,
+                    json={"menu_item_id": 1, "note": "Hết bò", "can_make": 2})
+    issue = r.json()["issues"][0]["id"]
+    r = client.post(f"/api/orders/{oid}/issues/{issue}/resolve", headers=STAFF1,
+                    json={"action": "SWAP", "replacements": [{"menu_item_id": 3, "quantity": 2}]})
+    o = r.json()
+    assert sorted((i["item_name"], i["quantity"]) for i in o["items"]) == [("Burger bò", 2), ("Coca-Cola", 2)]
+    assert o["total_amount"] == 120000 and o["settle_amount"] == -15000
+
+
 def test_drop_item_and_cannot_drop_last_item(client):
     oid = in_kitchen(client, TWO_ITEMS)
     issue = report(client, oid, item_id=2).json()["issues"][0]["id"]

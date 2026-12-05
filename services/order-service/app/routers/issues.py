@@ -113,21 +113,25 @@ def report_issue(
         for i in order.issues
     ):
         raise HTTPException(status_code=409, detail="Món này đã được báo, đang chờ trạm 1 gọi khách")
+    if payload.can_make >= line.quantity:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Đơn có {line.quantity}× {line.item_name}: số phần còn làm được phải ít hơn {line.quantity}",
+        )
 
+    missing = line.quantity - payload.can_make      # issue.quantity = số phần thiếu
     order.issues.append(
         OrderIssue(
             menu_item_id=line.menu_item_id,
             item_name=line.item_name,
-            quantity=line.quantity,
+            quantity=missing,
             note=payload.note,
             reported_by=user["id"],
         )
     )
-    log_note(
-        order,
-        user["id"],
-        f"Bếp không làm được {line.quantity}× {line.item_name} ({payload.note}), chờ trạm 1 gọi khách",
-    )
+    what = (f"Bếp không làm được {line.quantity}× {line.item_name}" if payload.can_make == 0
+            else f"Bếp chỉ làm được {payload.can_make}/{line.quantity} {line.item_name}, thiếu {missing}")
+    log_note(order, user["id"], f"{what} ({payload.note}), chờ trạm 1 gọi khách")
     db.commit()
     db.refresh(order)
     return order
@@ -151,6 +155,14 @@ def station_issues(
     if station_id is not None:
         stmt = stmt.where(Order.station_id == station_id)
     return db.scalars(stmt).all()
+
+
+def take_out(order, line, qty: int) -> None:
+    """Bớt `qty` phần của một dòng món; hết phần thì bỏ hẳn dòng đó."""
+    if qty >= line.quantity:
+        order.items.remove(line)
+    else:
+        line.quantity -= qty
 
 
 # ---------- Trạm 1: ghi lựa chọn của khách ----------
@@ -179,6 +191,7 @@ def resolve_issue(
     if line is None:
         raise HTTPException(status_code=409, detail="Món này không còn trong đơn")
 
+    missing = min(issue.quantity, line.quantity)    # phần bếp không làm được (có thể chỉ một phần)
     now = datetime.now(timezone.utc)
     paid = order.total_amount - order.settle_amount   # số tiền khách đã trả ở trạm 1
     old_total = order.total_amount
@@ -205,7 +218,7 @@ def resolve_issue(
                 for r in payload.replacements:
                     wanted[r.menu_item_id] = wanted.get(r.menu_item_id, 0) + r.quantity
             else:
-                wanted[payload.replacement_item_id] = line.quantity
+                wanted[payload.replacement_item_id] = missing
             if line.menu_item_id in wanted:
                 raise HTTPException(status_code=400, detail="Hãy chọn món khác với món đang hết")
             if any(q > 20 for q in wanted.values()):
@@ -217,7 +230,7 @@ def resolve_issue(
                     raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
                 if not m.get("available", True):
                     raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
-            order.items.remove(line)
+            take_out(order, line, missing)
             for mid, qty in wanted.items():
                 m = menu[mid]
                 same = next((i for i in order.items if i.menu_item_id == mid), None)
@@ -236,15 +249,15 @@ def resolve_issue(
             names = ", ".join(f"{qty}× {menu[mid]['name']}" for mid, qty in wanted.items())
             issue.replacement_item_id = next(iter(wanted))
             issue.replacement_name = names[:400]
-            what = f"đổi {line.quantity}× {issue.item_name} sang {names}"
+            what = f"đổi {missing}× {issue.item_name} sang {names}"
             new_prep = max(menu[mid].get("prep_minutes", 3) for mid in wanted)
         else:  # DROP
-            if len(order.items) == 1:
+            if len(order.items) == 1 and missing >= line.quantity:
                 raise HTTPException(
                     status_code=409, detail="Đơn chỉ còn món này: chọn đổi món hoặc hủy đơn"
                 )
-            order.items.remove(line)
-            what = f"bỏ {line.quantity}× {issue.item_name}"
+            take_out(order, line, missing)
+            what = f"bỏ {missing}× {issue.item_name}"
             new_prep = 0
 
         recompute_totals(db, order)
