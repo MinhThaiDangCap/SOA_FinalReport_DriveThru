@@ -1026,3 +1026,50 @@
 .overrun-title {
   margin-top: 28px;
 }
+
+/* Bảng đơn của quản lý: 2 loại trễ tách màu riêng (UC28) */
+.ticket-flag.flag-late-start,
+.legend-late-start {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.ticket-flag.flag-overdue,
+.legend-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.ticket-flag.flag-late-start,
+.ticket-flag.flag-overdue {
+  align-items: flex-start;
+  font-weight: 500;
+}
+.ticket-flag.flag-late-start .icon,
+.ticket-flag.flag-overdue .icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.ticket.ticket-late-start {
+  border-color: #fb923c;
+}
+.ticket.ticket-overdue {
+  border-color: #ef4444;
+}
+.bar-late-start {
+  color: #9a3412;
+}
+.bar-overdue {
+  color: #b91c1c;
+}
+.late-legend {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+}
+.legend-late-start,
+.legend-overdue {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 700;
+}
