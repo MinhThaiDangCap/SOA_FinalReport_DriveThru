@@ -220,7 +220,7 @@ export default function App() {
           <Route
             path="/kitchen/print/:orderId"
             element={
-              <ProtectedRoute roles={["KITCHEN", "MANAGER"]}>
+              <ProtectedRoute roles={["KITCHEN"]}>
                 <PrintTicketPage />
               </ProtectedRoute>
             }

@@ -271,15 +271,14 @@ def test_cannot_pay_before_station1(ctx, monkeypatch):
     assert r.status_code == 409
 
 
-def test_manager_collects_cash_only_at_own_station(ctx, monkeypatch):
+def test_manager_cannot_collect_cash(ctx, monkeypatch):
+    """Quản lý cửa hàng không làm thay trạm 1."""
     client, calls = ctx
     monkeypatch.setattr(order_client, "get_order",
                         lambda oid: (200, dict(ORDER, payment_method="CASH", status="AWAITING_PAYMENT")))
-    assert client.post("/api/payments/cash/confirm", json={"order_id": 7},
-                       headers=auth(uid=30, role="MANAGER", station=2)).status_code == 403
     r = client.post("/api/payments/cash/confirm", json={"order_id": 7},
                     headers=auth(uid=31, role="MANAGER", station=1))
-    assert r.status_code == 200 and calls["paid"] == [(7, "CASH7")]
+    assert r.status_code == 403 and calls["paid"] == []
 
 
 def test_admin_cannot_collect_cash(ctx, monkeypatch):

@@ -222,7 +222,7 @@ def test_overdue_hold_is_flagged_not_cancelled(client):
     assert holds[0]["id"] == oid and holds[0]["is_overdue"] is True
     assert holds[0]["status"] == "HOLD"                       # chưa bị hủy
     r = client.post(f"/api/orders/{oid}/cancel", headers=STAFF1)
-    assert r.json()["history"][-1]["note"] == "Nhân viên trạm 1 hủy đơn quá hạn giữ"
+    assert r.json()["history"][-1]["note"] == "Nhân viên trạm 1 hủy đơn quá giờ hẹn: đã gọi, khách xác nhận không tới"
 
 
 def test_cannot_cancel_after_payment(client):
@@ -417,13 +417,19 @@ def test_available_coupons_for_customer(client):
 
 
 # ---------- Mod (MANAGER): quản lý một cửa hàng ----------
-def test_manager_runs_own_station_and_sees_only_its_stats(client):
+def test_manager_does_not_run_stations_and_sees_only_its_stats(client):
     mod1, mod2 = auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
     oid = place(client)["id"]                                    # đơn ở chi nhánh 1
-    # Làm thay trạm 1 khi thiếu người, chỉ ở cửa hàng mình
-    assert check_in(client, oid, headers=mod2).status_code == 403
-    assert check_in(client, oid, headers=mod1).status_code == 200
-    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 200
+    # Quản lý không làm thay trạm 1, bếp, trạm 2: chỉ theo dõi đơn của cửa hàng mình
+    assert check_in(client, oid, headers=mod1).status_code == 403
+    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 403
+    assert client.post(f"/api/orders/{oid}/cancel", headers=mod1).status_code == 403
+    assert client.get("/api/orders/kitchen", headers=mod1).status_code == 403
+    assert client.get(f"/api/orders/{oid}", headers=mod1).status_code == 200
+    assert client.get(f"/api/orders/{oid}", headers=mod2).status_code == 403
+    oid = in_kitchen(client)
+    assert set_status(client, oid, "PREPARING", mod1).status_code == 403
+    assert report(client, oid, headers=mod1).status_code == 403
 
     other = place(client, body={**BODY, "station_id": 2})        # đơn ở chi nhánh 2
     stats_mod = client.get("/api/orders/stats", headers=mod1).json()

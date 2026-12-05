@@ -215,7 +215,7 @@ def my_orders(
 def station_holds(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     """Đơn khách đã đặt nhưng chưa trả tiền ở trạm 1, khách hẹn tới sớm nhất lên đầu.
 
@@ -237,7 +237,7 @@ def lookup_orders(
     q: str = Query(min_length=2, max_length=20, description="Mã 4 số hoặc biển số"),
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     station_id = station_of(user, station_id)
     plate = normalize_plate(q)
@@ -259,7 +259,7 @@ def check_in(
     order_id: int,
     payload: CheckIn,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     """Khách đã tới trạm 1, đọc mã, biển số khớp. Đơn chuyển sang chờ thanh toán.
 
@@ -306,7 +306,7 @@ def update_plate(
     order_id: int,
     payload: PlateUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF")),
 ):
     """Khách gõ sai biển số hoặc đổi xe: khách tự sửa khi đơn còn treo; tại trạm 1 nhân viên
     sửa sau khi xác minh bằng tên / số điện thoại. Mọi lần sửa đều ghi lịch sử."""
@@ -335,7 +335,7 @@ def update_plate(
 def kitchen_queue(
     station_id: int | None = Query(default=None, description="Chỉ admin dùng (bắt buộc)"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
+    user: dict = Depends(require_roles("KITCHEN")),
 ):
     """Các đơn đã trả tiền, theo thứ tự bếp nên làm: đơn đang làm, đơn chờ quá lâu,
     rồi đơn làm nhanh trước. Giờ dự kiến được tính lại mỗi lần bếp tải hàng đợi."""
@@ -356,7 +356,7 @@ def kitchen_queue(
 def ready_orders(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
+    user: dict = Depends(require_roles("DELIVERY")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status == S.READY.value)
@@ -370,7 +370,7 @@ def ready_orders(
 def station_queue(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(Order.status.in_(ACTIVE_STATUSES))
@@ -397,7 +397,7 @@ def recent_orders(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy chi nhánh trong token"),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "KITCHEN", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF", "KITCHEN")),
 ):
     station_id = station_of(user, station_id)
     done = (S.COMPLETED.value, S.CANCELLED.value)
@@ -476,10 +476,10 @@ def get_order(
 # ---------- Bếp / Trạm 2: cập nhật trạng thái ----------
 # Ai được chuyển đơn sang trạng thái nào
 STATUS_ROLES = {
-    S.PREPARING.value: ("KITCHEN", "MANAGER"),   # bếp bắt đầu làm
-    S.READY.value: ("KITCHEN", "MANAGER"),       # bếp làm xong, đã dán phiếu lên túi
-    S.COMPLETED.value: ("DELIVERY", "MANAGER"),  # nhân viên trạm 2 đã giao cho khách
-    # MANAGER (mod) = quản lý một cửa hàng: làm thay được khi thiếu người, chỉ ở cửa hàng mình.
+    S.PREPARING.value: ("KITCHEN",),    # bếp bắt đầu làm
+    S.READY.value: ("KITCHEN",),        # bếp làm xong, đã dán phiếu lên túi
+    S.COMPLETED.value: ("DELIVERY",),   # nhân viên trạm 2 đã giao cho khách
+    # Quản lý cửa hàng không làm thay các trạm: chỉ theo dõi, báo cáo, duyệt hết món.
     # ADMIN quản lý cả chuỗi, chỉ xem số liệu tổng, không xem / thao tác từng đơn.
 }
 
@@ -489,7 +489,7 @@ def update_status(
     order_id: int,
     payload: StatusUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "DELIVERY", "MANAGER")),
+    user: dict = Depends(require_roles("KITCHEN", "DELIVERY")),
 ):
     if user["role"] not in STATUS_ROLES[payload.status]:
         who = "nhân viên trạm 2" if payload.status == S.COMPLETED.value else "bếp"
@@ -535,12 +535,13 @@ def update_status(
 def cancel_order(
     order_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("CUSTOMER", "STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("CUSTOMER", "STAFF")),
 ):
     """Chỉ hủy được đơn CHƯA trả tiền (đang treo hoặc đang chờ thanh toán ở trạm 1).
 
-    Khách tự hủy đơn của mình. Nhân viên trạm 1 hủy đơn của chi nhánh, thường là đơn quá
-    hạn giữ (đã có số điện thoại để tự gọi khách nếu muốn). Hệ thống không tự hủy đơn.
+    UC08: khách tự hủy đơn của mình trước khi thanh toán.
+    UC17: nhân viên trạm 1 hủy đơn quá giờ hẹn sau khi gọi khách xác nhận không tới
+    (UC13 cũng gọi API này khi khách chọn hủy cả đơn vì món hết). Hệ thống không tự hủy đơn.
     Đã trả tiền thì đơn đã vào bếp, không hủy nữa, nên không bao giờ phải hoàn tiền.
     """
     order = get_order_or_404(db, order_id)
@@ -550,8 +551,9 @@ def cancel_order(
         note = "Khách hủy đơn"
     else:
         ensure_station(user, order)
-        who = "Quản lý cửa hàng" if user["role"] == "MANAGER" else "Nhân viên trạm 1"
-        note = f"{who} hủy đơn" + (" quá hạn giữ" if order.is_overdue else "")
+        who = "Nhân viên trạm 1"
+        note = (f"{who} hủy đơn quá giờ hẹn: đã gọi, khách xác nhận không tới"
+                if order.is_overdue else f"{who} hủy đơn theo yêu cầu khách")
 
     # Đơn đang trả ZaloPay: khách có thể vừa trả xong mà callback chưa tới. Hỏi
     # payment-service (tự tra cứu ZaloPay) TRƯỚC khi khóa đơn: nếu đã trả thì payment-service
