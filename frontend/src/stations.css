@@ -351,11 +351,11 @@
   font-size: 14px;
 }
 .hint-late {
-  border-color: #fca5a5;
-  background: #fef2f2;
+  border-color: #fdba74;
+  background: #fff7ed;
 }
 .hint-late h3 {
-  color: #b91c1c;
+  color: #9a3412;
 }
 .hint-late.hint-empty {
   border-color: var(--line);
@@ -371,9 +371,11 @@
 .hint-fast h3 {
   color: #15803d;
 }
+/* Nhận trễ = cam, làm quá giờ hẹn = đỏ (flag-overdue trong dashboard.css), giống bảng của quản lý */
 .ticket-flag.flag-late {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #ffedd5;
+  color: #9a3412;
+  align-items: flex-start;
 }
 .ticket-flag.flag-fast {
   background: #dcfce7;
@@ -384,7 +386,7 @@
   color: var(--ink);
 }
 .ticket-late-wait {
-  border: 2px solid #f87171;
+  border: 2px solid #fb923c;
 }
 @keyframes ticket-flash {
   0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }

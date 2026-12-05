@@ -33,17 +33,42 @@ function waited(order) {
   return minutesSince(order.confirmed_at || order.created_at)
 }
 
-/** Loại gợi ý của đơn: đang làm / chờ quá lâu / làm nhanh / bình thường. */
+/** Còn bao nhiêu phút tới giờ hẹn xong (âm = đã quá giờ), null nếu chưa có giờ hẹn. */
+function minutesLeft(order) {
+  return order.estimated_ready_at ? minutesUntil(order.estimated_ready_at) : null
+}
+
+/** Loại của đơn, tách rõ 2 loại trễ (giống báo cáo đơn trễ của quản lý):
+ * - late: NHẬN TRỄ, vào bếp từ AGING_MINUTES phút mà chưa bấm Bắt đầu làm
+ * - overdue: LÀM QUÁ GIỜ HẸN, đang làm nhưng đã qua giờ hẹn xong */
 function kind(order) {
-  if (order.status === 'PREPARING') return 'doing'
+  if (order.status === 'PREPARING') {
+    const left = minutesLeft(order)
+    return left !== null && left < 0 ? 'overdue' : 'doing'
+  }
   if (waited(order) >= AGING_MINUTES) return 'late'
   if (cookMinutes(order) <= FAST_MINUTES) return 'fast'
   return 'normal'
 }
 
 const FLAG = {
-  doing: { icon: 'flame', text: () => 'Đang làm' },
-  late: { icon: 'alert', text: (o) => `Chờ ${waited(o)} phút · làm trước` },
+  doing: {
+    icon: 'flame',
+    text: (o) =>
+      o.estimated_ready_at
+        ? `Đang làm · hẹn xong ${formatTime(o.estimated_ready_at)}, còn ${formatDuration(minutesLeft(o))}`
+        : 'Đang làm',
+  },
+  overdue: {
+    icon: 'alert',
+    title: 'Làm quá giờ hẹn',
+    text: (o) => `hẹn xong ${formatTime(o.estimated_ready_at)}, đã trễ ${formatDuration(-minutesLeft(o))}`,
+  },
+  late: {
+    icon: 'clock',
+    title: 'Nhận trễ',
+    text: (o) => `vào bếp ${formatDuration(waited(o))} trước, chưa bắt đầu làm · làm trước`,
+  },
   fast: { icon: 'zap', text: (o) => `Đơn nhanh · món làm khoảng ${cookMinutes(o)} phút` },
   normal: { icon: 'timer', text: (o) => `Làm khoảng ${o.prep_minutes} phút` },
 }
@@ -80,20 +105,20 @@ function KitchenHints({ orders }) {
     <section className="kitchen-hints" aria-label="Gợi ý cho bếp">
       <div className={`hint-box hint-late${late.length ? '' : ' hint-empty'}`}>
         <h3>
-          <Icon name="alert" size={18} /> Chờ quá lâu (từ {AGING_MINUTES} phút)
+          <Icon name="clock" size={18} /> Nhận trễ (vào bếp từ {AGING_MINUTES} phút, chưa bắt đầu làm)
         </h3>
         {late.length ? (
           <ul>
             {late.map((o) => (
               <li key={o.id}>
                 <button type="button" onClick={() => focusTicket(o.id)}>
-                  <strong>Mã {o.pickup_code}</strong> · chờ {waited(o)} phút · làm {o.prep_minutes} phút
+                  <strong>Mã {o.pickup_code}</strong> · vào bếp {formatDuration(waited(o))} trước · làm {o.prep_minutes} phút
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Không có đơn nào chờ quá lâu.</p>
+          <p>Không có đơn nào nhận trễ.</p>
         )}
       </div>
       <div className="hint-box hint-fast">
@@ -159,7 +184,6 @@ function CancelledTicket({ order, busy, onAck }) {
 
 function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
   const preparing = order.status === 'PREPARING'
-  const left = order.estimated_ready_at ? minutesUntil(order.estimated_ready_at) : null
   const k = kind(order)
   const openIssues = order.issues.filter((i) => i.status === 'OPEN')
   const unseen = order.issues.filter((i) => i.status === 'RESOLVED' && !i.kitchen_seen_at)
@@ -168,6 +192,7 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
     'ticket',
     preparing && 'ticket-arrived',
     k === 'late' && 'ticket-late-wait',
+    k === 'overdue' && 'ticket-overdue',
     openIssues.length && 'ticket-soldout',
     unseen.length && 'ticket-changed',
   ].filter(Boolean).join(' ')
@@ -181,7 +206,11 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
         <LicensePlate value={order.license_plate} size="sm" />
       </div>
       <div className={`ticket-flag flag-${k}`}>
-        <Icon name={FLAG[k].icon} size={16} /> {FLAG[k].text(order)}
+        <Icon name={FLAG[k].icon} size={16} />
+        <span>
+          {FLAG[k].title && <strong>{FLAG[k].title}: </strong>}
+          {FLAG[k].text(order)}
+        </span>
       </div>
       {openIssues.length > 0 && (
         <div className="ticket-flag flag-soldout">
@@ -213,16 +242,8 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
         })}
       </ul>
       <div className="ticket-meta">
-        Vào bếp {formatDuration(waited(order))} trước
-        {order.estimated_ready_at && (
-          <>
-            {' · '}
-            <span className={left !== null && left <= 0 ? 'ticket-late' : ''}>
-              {left !== null && left <= 0 ? 'Trễ hẹn ' : 'Hẹn xong '}
-              {formatTime(order.estimated_ready_at)}
-            </span>
-          </>
-        )}
+        Vào bếp lúc {formatTime(order.confirmed_at || order.created_at)}
+        {order.estimated_ready_at && ` · hẹn xong ${formatTime(order.estimated_ready_at)}`}
       </div>
       <div className="ticket-actions">
         <button type="button" className="btn btn-ghost btn-small" onClick={() => printTicket(order.id)}>
@@ -424,13 +445,21 @@ function KitchenQueue() {
 
   const cancelled = orders.filter((o) => o.status === 'CANCELLED')
   const queue = orders.filter((o) => o.status !== 'CANCELLED')
+  const lateStart = queue.filter((o) => kind(o) === 'late').length
+  const overdueCount = queue.filter((o) => kind(o) === 'overdue').length
 
   return (
     <div className="board-wrap">
       <div className="board-bar">
         <span>
-          {queue.length} đơn đã thanh toán · thứ tự gợi ý: đơn đang làm, đơn chờ quá {AGING_MINUTES} phút,
-          rồi đơn nhanh trước (bếp vẫn tự chọn đơn để làm)
+          {queue.length} đơn đã thanh toán
+          {lateStart > 0 && <strong className="bar-late-start"> · {lateStart} đơn nhận trễ</strong>}
+          {overdueCount > 0 && <strong className="bar-overdue"> · {overdueCount} đơn làm quá giờ hẹn</strong>}
+          {' '}· thứ tự gợi ý: đơn đang làm, đơn nhận trễ, rồi đơn nhanh trước (bếp vẫn tự chọn đơn để làm)
+          <span className="late-legend">
+            <span className="legend-late-start">Nhận trễ</span> vào bếp từ {AGING_MINUTES} phút mà chưa bắt đầu
+            làm · <span className="legend-overdue">Làm quá giờ hẹn</span> đang làm nhưng đã qua giờ hẹn xong
+          </span>
         </span>
         <label className="auto-print">
           <input type="checkbox" checked={autoPrint} onChange={(e) => setAutoPrint(e.target.checked)} /> Tự in
