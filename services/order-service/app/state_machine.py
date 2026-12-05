@@ -9,7 +9,7 @@ S = OrderStatus
 # Khách / trạm 1 chỉ hủy được đơn CHƯA trả tiền. Đơn đã trả tiền chỉ bị hủy khi bếp không
 # làm được món và khách chọn hủy (trạm 1 ghi lại, trạm 2 trả lại tiền mặt).
 ALLOWED: dict[OrderStatus, set[OrderStatus]] = {
-    S.HOLD: {S.AWAITING_PAYMENT, S.CANCELLED},           # trạm 1 xác nhận đơn / hủy
+    S.HOLD: {S.AWAITING_PAYMENT, S.CANCELLED},           # trạm 1 tiếp nhận đơn / hủy
     S.AWAITING_PAYMENT: {S.CONFIRMED, S.CANCELLED},      # đã trả tiền -> vào bếp
     S.CONFIRMED: {S.PREPARING, S.CANCELLED},             # bếp bắt đầu làm / hết món, khách hủy
     S.PREPARING: {S.READY, S.CANCELLED},                 # bếp làm xong, dán phiếu

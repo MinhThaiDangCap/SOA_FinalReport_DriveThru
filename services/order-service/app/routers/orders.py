@@ -253,7 +253,7 @@ def lookup_orders(
     return db.scalars(stmt.order_by(Order.id.desc()).limit(20)).all()
 
 
-# ---------- Trạm 1: xác nhận đơn, khách chọn cách trả ----------
+# ---------- Trạm 1: tiếp nhận đơn, khách chọn cách trả ----------
 @router.post("/{order_id}/check-in", response_model=OrderOut)
 def check_in(
     order_id: int,
@@ -275,7 +275,7 @@ def check_in(
         order.payment_method = payload.payment_method
         order.checked_in_at = datetime.now(timezone.utc)
         method = "tiền mặt" if payload.payment_method == "CASH" else "ZaloPay"
-        change_status(order, S.AWAITING_PAYMENT, user["id"], f"Trạm 1 xác nhận đơn, khách trả {method}")
+        change_status(order, S.AWAITING_PAYMENT, user["id"], f"Trạm 1 tiếp nhận đơn, khách trả {method}")
     elif order.status == S.AWAITING_PAYMENT.value:
         if order.payment_method != payload.payment_method:
             order.payment_method = payload.payment_method

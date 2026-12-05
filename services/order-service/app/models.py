@@ -10,7 +10,7 @@ from app.database import Base
 class OrderStatus(str, enum.Enum):
     # Luồng 2 trạm:
     # HOLD (đặt trên web, có mã, chưa trả tiền, bếp chưa thấy)
-    # -> AWAITING_PAYMENT (trạm 1 đã xác nhận đơn, khách đang trả tiền mặt / ZaloPay)
+    # -> AWAITING_PAYMENT (trạm 1 đã tiếp nhận đơn, khách đang trả tiền mặt / ZaloPay)
     # -> CONFIRMED (đã trả tiền, vào hàng đợi bếp) -> PREPARING -> READY (mời ra trạm 2)
     # -> COMPLETED (trạm 2 đã giao). Đơn chưa trả tiền có thể CANCELLED.
     HOLD = "HOLD"
@@ -53,7 +53,7 @@ class Order(Base):
     hold_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    checked_in_at: Mapped[datetime | None] = mapped_column(  # trạm 1 xác nhận đơn
+    checked_in_at: Mapped[datetime | None] = mapped_column(  # trạm 1 tiếp nhận đơn
         DateTime(timezone=True), nullable=True
     )
     confirmed_at: Mapped[datetime | None] = mapped_column(   # đã trả tiền, vào bếp

@@ -26,7 +26,7 @@ const FLOW = [
 
 const STATUS_HINT = {
   HOLD: 'Lái xe tới trạm 1 của cửa hàng và đọc mã nhận món cho nhân viên.',
-  AWAITING_PAYMENT: 'Nhân viên trạm 1 đã xác nhận đơn. Thanh toán để bếp bắt đầu làm món.',
+  AWAITING_PAYMENT: 'Nhân viên trạm 1 đã tiếp nhận đơn. Thanh toán để bếp bắt đầu làm món.',
   CONFIRMED: 'Đã thanh toán. Mời bạn vào bãi chờ, bếp sẽ làm món theo lượt.',
   PREPARING: 'Bếp đang làm món của bạn. Vui lòng chờ ở bãi xe.',
   READY: 'Món đã xong! Mời bạn lái xe ra trạm 2 và đọc mã nhận món.',
@@ -148,7 +148,7 @@ export default function OrderPage() {
     }
   }, [orderId, reloadKey])
 
-  // Tự làm mới cho tới khi đơn hoàn thành hoặc bị hủy (trạm 1 xác nhận đơn, bếp làm xong...)
+  // Tự làm mới cho tới khi đơn hoàn thành hoặc bị hủy (trạm 1 tiếp nhận đơn, bếp làm xong...)
   useEffect(() => {
     if (!status || finished) return undefined
     const timer = setInterval(() => {

@@ -8,7 +8,7 @@ import LicensePlate from './LicensePlate.jsx'
 // Các mốc của một đơn, theo đúng thứ tự khách đi qua
 const STEPS = [
   { key: 'created', label: 'Khách đặt trước, nhận mã', who: 'Khách' },
-  { key: 'checkin', label: 'Trạm 1 xác nhận đơn (check-in)', who: 'Trạm 1' },
+  { key: 'checkin', label: 'Trạm 1 tiếp nhận đơn (check-in)', who: 'Trạm 1' },
   { key: 'paid', label: 'Đã thanh toán, đơn vào bếp', who: 'Trạm 1' },
   { key: 'preparing', label: 'Bếp bắt đầu làm', who: 'Bếp' },
   { key: 'ready', label: 'Món xong, mời ra trạm 2', who: 'Bếp' },
