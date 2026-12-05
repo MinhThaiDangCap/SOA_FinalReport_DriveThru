@@ -17,7 +17,6 @@ class Station(Base):
     opening_hours: Mapped[str | None] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True)  # False = ngừng hoạt động
     # Số đơn bếp làm được cùng lúc (dùng để ước lượng thời gian chờ)
-    kitchen_capacity: Mapped[int] = mapped_column(default=2, server_default="2")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

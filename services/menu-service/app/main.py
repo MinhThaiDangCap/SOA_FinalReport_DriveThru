@@ -23,9 +23,8 @@ def add_missing_columns() -> bool:
         conn.execute(text(
             "ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS prep_minutes INTEGER NOT NULL DEFAULT 3"
         ))
-        conn.execute(text(
-            "ALTER TABLE stations ADD COLUMN IF NOT EXISTS kitchen_capacity INTEGER NOT NULL DEFAULT 2"
-        ))
+        # Bỏ cột cũ "số đơn bếp làm cùng lúc" (không còn dùng)
+        conn.execute(text("ALTER TABLE stations DROP COLUMN IF EXISTS kitchen_capacity"))
     return added_prep
 
 

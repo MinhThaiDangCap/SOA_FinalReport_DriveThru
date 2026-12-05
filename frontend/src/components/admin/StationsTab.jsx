@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { errorMessage } from '../../api/client.js'
 import { createStation, updateStation } from '../../api/menu.js'
 
-const EMPTY = { name: '', address: '', opening_hours: '', kitchen_capacity: 2, is_active: true }
+const EMPTY = { name: '', address: '', opening_hours: '', is_active: true }
 
 function StationForm({ initial, submitLabel, onSubmit, onCancel, isManager = false }) {
   const [form, setForm] = useState(initial)
@@ -17,11 +17,8 @@ function StationForm({ initial, submitLabel, onSubmit, onCancel, isManager = fal
     setBusy(true)
     setError('')
     try {
-      await onSubmit({
-        ...form,
-        opening_hours: form.opening_hours || null,
-        kitchen_capacity: Number(form.kitchen_capacity) || 2,
-      })
+      const { name, address, opening_hours, is_active } = form
+      await onSubmit({ name, address, opening_hours: opening_hours || null, is_active })
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
@@ -39,18 +36,6 @@ function StationForm({ initial, submitLabel, onSubmit, onCancel, isManager = fal
         <label className="field">
           Giờ mở cửa
           <input value={form.opening_hours || ''} onChange={set('opening_hours')} placeholder="06:00 - 22:00" maxLength={50} />
-        </label>
-        <label className="field">
-          Số đơn bếp làm cùng lúc
-          <input
-            type="number"
-            min={1}
-            max={20}
-            value={form.kitchen_capacity ?? 2}
-            onChange={set('kitchen_capacity')}
-            required
-            title="Dùng để ước lượng thời gian chờ cho khách"
-          />
         </label>
       </div>
       <label className="field">
@@ -86,7 +71,7 @@ export default function StationsTab({ stations, onChanged, isManager = false }) 
       <div className="panel-toolbar">
         <p className="panel-hint">
           {isManager
-            ? 'Bạn sửa được giờ mở cửa, địa chỉ và công suất bếp của cửa hàng mình. Mở / đóng cửa hàng do quản trị viên quyết định.'
+            ? 'Bạn sửa được tên, địa chỉ và giờ mở cửa của cửa hàng mình. Thêm / mở / đóng cửa hàng do quản trị viên quyết định.'
             : 'Cửa hàng ngừng hoạt động sẽ không hiện với khách.'}
         </p>
         {!isManager && editing !== 'new' && (
@@ -111,7 +96,7 @@ export default function StationsTab({ stations, onChanged, isManager = false }) 
                     {s.is_active ? 'Hoạt động' : 'Ngừng'}
                   </span>
                   <p className="muted">
-                    {s.address}{s.opening_hours ? ` · ${s.opening_hours}` : ''} · bếp làm {s.kitchen_capacity ?? 2} đơn cùng lúc
+                    {s.address}{s.opening_hours ? ` · ${s.opening_hours}` : ''}
                   </p>
                 </div>
                 <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(s.id)}>Sửa</button>

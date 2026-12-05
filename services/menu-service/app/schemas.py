@@ -18,7 +18,6 @@ class StationIn(BaseModel):
     address: str = Field(min_length=1, max_length=255)
     opening_hours: str | None = Field(default=None, max_length=50)
     is_active: bool = True
-    kitchen_capacity: int = Field(default=2, ge=1, le=20)
 
     _name = field_validator("name", "address")(_strip)
     _hours = field_validator("opening_hours")(_strip_or_none)
@@ -32,7 +31,6 @@ class StationOut(BaseModel):
     address: str
     opening_hours: str | None
     is_active: bool
-    kitchen_capacity: int
 
 
 # ---------- Category ----------

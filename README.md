@@ -22,31 +22,15 @@ Mô hình **2 trạm**: khách đặt trước trên web (chưa trả tiền) v�
 
 ## 1. Kiến trúc
 
-```
-                         ┌──────────────────────────────┐
-  Trình duyệt ──────────▶│  gateway (nginx + React)     │ :8080
-                         └──────────────┬───────────────┘
-                                        │ /api/...
-     ┌───────────────┬──────────────────┼────────────────┬──────────────────┐
-     ▼               ▼                  ▼                ▼                  ▼
- auth-service   menu-service      order-service    payment-service   feedback-service
-   :8001           :8002              :8003            :8004              :8005
-     │               │                  │                │                  │
-     └───────────────┴──────── PostgreSQL :5433 (5 database, 5 tài khoản riêng) ──┘
+![Kiến trúc microservice GoLane](docs/diagrams/png/13_kien_truc_microservice.png)
 
-  order-service ──▶ menu-service      (lấy giá món, kiểm tra còn hàng, số phút làm món, công suất bếp)
-  payment-service ─▶ order-service    (đã thu tiền mặt / ZaloPay ở trạm 1: đưa đơn vào bếp)
-  order-service ──▶ payment-service   (kiểm tra đơn đã thanh toán trước khi hủy)
-  feedback-service ─▶ order-service   (kiểm tra đơn đã hoàn thành)
-  payment-service ─▶ ZaloPay sandbox  (tạo đơn, nhận callback, tra cứu trạng thái)
+Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy trạng thái đơn) nằm trong [`docs/diagrams/GoLane_ThietKe.drawio`](docs/diagrams/GoLane_ThietKe.drawio) (15 trang) và ảnh PNG ở [`docs/diagrams/png/`](docs/diagrams/png/); giải thích chi tiết ở [`docs/THIET_KE_HE_THONG_USECASE_ERD.md`](docs/THIET_KE_HE_THONG_USECASE_ERD.md).
 
-  prometheus :9090 ──▶ grafana :3000
-```
 
 | Service | Cổng | Database | Chức năng |
 |---|---|---|---|
 | `auth-service` | 8001 | `auth_db` | Đăng ký, đăng nhập, JWT, tài khoản trạm 1, trạm 2, bếp và quản lý cửa hàng |
-| `menu-service` | 8002 | `menu_db` | Cửa hàng (công suất bếp), danh mục, món ăn (số phút làm), còn / hết món, bếp báo hết món và quản lý duyệt |
+| `menu-service` | 8002 | `menu_db` | Cửa hàng, danh mục, món ăn (số phút làm), còn / hết món, bếp báo hết món và quản lý duyệt |
 | `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, ước lượng giờ xong, mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn nhận trễ |
 | `payment-service` | 8004 | `payment_db` | Thanh toán ZaloPay và thu tiền mặt tại trạm 1 |
 | `feedback-service` | 8005 | `feedback_db` | Đánh giá 1–5 sao, thống kê theo cửa hàng |
@@ -77,12 +61,12 @@ HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──�
 - **Quản lý cửa hàng (mod):** xem hành trình từng đơn (trạm 1 nhận → thanh toán → bếp làm → món xong → trạm 2 giao, kèm giờ và người làm), duyệt báo hết món của bếp rồi tắt món trên menu, bật / tắt mã giảm giá ở cửa hàng mình. Admin tạo / xóa mã giảm giá cho cả chuỗi.
 
 **Ước lượng giờ xong đơn:**
-- Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn). Mỗi cửa hàng có số đơn bếp làm được cùng lúc (`kitchen_capacity`, sửa trong trang Cửa hàng).
+- Mỗi món có số phút làm cố định (`prep_minutes`, admin sửa trong trang Thực đơn).
 - Thời gian làm 1 đơn = thời gian của **món lâu nhất** trong đơn **+ 2 phút** dán phiếu, đóng túi (các món làm song song; ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 + 2 = 9 phút).
 - **Thứ tự bếp làm:** đơn đang làm → đơn đã chờ quá 10 phút (ai vào trước làm trước, để đơn lâu không bị chen mãi) → còn lại **đơn làm nhanh trước**. Đơn nhanh xong sớm thì xe rời bãi sớm, thời gian chờ trung bình giảm.
 - **Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm":** giờ bắt đầu + số phút của đơn. Đơn đã trả tiền mà bếp chưa làm thì chưa có giờ hẹn, khách thấy "Đã thanh toán, đơn đang chờ bếp" (bếp tự chọn đơn để làm nên đoán trước giờ xong dễ sai).
 - Khách thấy "Dự kiến xong lúc …" ở trang đơn từ lúc bếp bắt đầu làm; màn hình bếp tô đỏ đơn trễ hẹn.
-- Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu): xếp lần lượt các đơn trong bếp vào `kitchen_capacity` chỗ, đơn nào cũng lấy chỗ trống sớm nhất. Code: `services/order-service/app/estimate.py`.
+- Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) chỉ là ước lượng: giả sử bếp làm 2 đơn cùng lúc (hằng số trong code, không phải giới hạn thật), xếp lần lượt các đơn đang chờ vào 2 chỗ đó, đơn nào cũng lấy chỗ trống sớm nhất, rồi cộng một đơn điển hình 7 phút. Code: `services/order-service/app/estimate.py`.
 
 ---
 
@@ -206,7 +190,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
 7. **Admin** (`/admin`): chỉ xem **số liệu tổng**, không thấy quá trình từng đơn (khách đặt → trạm 1 → bếp → trạm 2); các API đơn hàng trả `403` với admin. Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), **Đơn nhận trễ** (chỉ số tổng toàn chuỗi và bảng theo từng cửa hàng, không có danh sách đơn), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
-8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): chỉ thấy **chi nhánh của mình** nhưng xem được **từng đơn** (admin thì không): Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), **Đơn nhận trễ** (số đơn bếp bấm "Bắt đầu làm" chậm từ 10 phút sau khi khách trả tiền, tỉ lệ, thời gian chờ trung bình / lâu nhất, đơn đang chờ quá ngưỡng; mỗi đơn ghi đủ giờ vào bếp, giờ bếp nhận và ai nhận, giờ hẹn, giờ xong, giờ giao; chọn hôm nay / 7 ngày / 30 ngày và ngưỡng 5–20 phút), Cửa hàng (sửa giờ mở cửa, công suất bếp; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
+8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): chỉ thấy **chi nhánh của mình** nhưng xem được **từng đơn** (admin thì không): Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), **Đơn nhận trễ** (số đơn bếp bấm "Bắt đầu làm" chậm từ 10 phút sau khi khách trả tiền, tỉ lệ, thời gian chờ trung bình / lâu nhất, đơn đang chờ quá ngưỡng; mỗi đơn ghi đủ giờ vào bếp, giờ bếp nhận và ai nhận, giờ hẹn, giờ xong, giờ giao; chọn hôm nay / 7 ngày / 30 ngày và ngưỡng 5–20 phút), Cửa hàng (sửa tên, địa chỉ, giờ mở cửa; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
 
 ---
 
@@ -373,7 +357,7 @@ Bếp bấm "Không làm được món" trên đúng đơn đó (trước hay sa
 Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" khách mới được mời ra trạm 2, nên trạm 2 lúc nào cũng giao được ngay.
 
 **Thời gian chờ của một đơn tính thế nào?**
-Giờ xong = lúc bếp có chỗ rảnh sớm nhất + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Bếp làm được `kitchen_capacity` đơn cùng lúc; khi bằng 1 thì đúng công thức "thời gian chờ của đơn trước + thời gian làm đơn này", khi lớn hơn 1 thì mỗi đơn vào chỗ rảnh sớm nhất. Đây là ước tính, được tính lại mỗi lần bếp bấm "Bắt đầu làm" / "Món đã xong"; giờ hẹn của từng đơn chỉ chốt khi bếp bắt đầu làm để không hứa sai với khách.
+Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm": giờ bấm + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Trước đó khách thấy "đang chờ bếp", vì bếp tự chọn đơn để làm nên đoán trước dễ hứa sai. Riêng con số "chờ khoảng X phút" ở trang chủ là ước lượng: giả sử bếp làm 2 đơn cùng lúc, xếp các đơn đang chờ vào chỗ rảnh sớm nhất (đơn nhanh trước), cộng thêm một đơn điển hình 7 phút.
 
 **Sao admin không xem được từng đơn?**
 Admin quản lý cả chuỗi nên chỉ cần số liệu tổng (doanh thu, số đơn, tỉ lệ nhận trễ theo cửa hàng). Theo dõi từng đơn là việc của quản lý cửa hàng; API đơn hàng trả `403` với `ADMIN`, nên admin cũng không gọi thẳng API để xem được.

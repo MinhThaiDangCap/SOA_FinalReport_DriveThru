@@ -14,23 +14,6 @@ MOCK_ITEMS = {
 }
 
 
-def get_kitchen_capacities() -> dict[int, int]:
-    """{station_id: số đơn bếp làm cùng lúc}. Chỉ dùng để ước lượng thời gian,
-    nên menu-service lỗi thì trả {} (dùng giá trị mặc định) chứ không báo lỗi."""
-    if config.MENU_MOCK:
-        return {}
-    try:
-        resp = httpx.get(
-            f"{config.MENU_SERVICE_URL}/internal/stations",
-            headers={"X-Internal-Key": config.INTERNAL_KEY},
-            timeout=2.0,
-        )
-        resp.raise_for_status()
-        return {s["id"]: s.get("kitchen_capacity", 2) for s in resp.json()}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        return {}
-
-
 def get_menu_items(station_id: int, item_ids: list[int]) -> dict[int, dict]:
     """Trả về {item_id: {"id", "name", "price", "available"}}.
 

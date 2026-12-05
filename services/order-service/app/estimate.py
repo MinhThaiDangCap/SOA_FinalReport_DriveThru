@@ -4,7 +4,6 @@ Cách tính (cố ý giữ đơn giản, không tự học từ dữ liệu cũ)
 - Mỗi món có số phút làm cố định (prep_minutes, admin đặt bên menu-service).
 - Thời gian làm 1 đơn = thời gian của món lâu nhất trong đơn + PACKING_MINUTES (2 phút)
   để dán phiếu, đóng túi (các món làm song song, ví dụ 1 gà 7 phút + 3 kem 3 phút = 7 + 2 = 9 phút).
-- Bếp mỗi chi nhánh làm được kitchen_capacity đơn cùng lúc.
 
 Thứ tự bếp làm (chỉ các đơn ĐÃ TRẢ TIỀN ở trạm 1, tức khách đang chờ ở bãi):
 1. Đơn đang làm (PREPARING) giữ nguyên chỗ.
@@ -17,8 +16,9 @@ Giờ hẹn xong của một đơn CHỈ có khi bếp bấm "Bắt đầu làm"
 Đơn đã trả tiền nhưng bếp chưa làm thì chưa có giờ hẹn (khách thấy "đang chờ tới lượt"),
 vì bếp tự chọn đơn để làm nên đoán trước giờ xong sẽ dễ sai và làm khách hiểu lầm.
 
-Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) vẫn được ước lượng bằng cách
-xếp lần lượt các đơn vào kitchen_capacity "chỗ" của bếp, đơn nào cũng lấy chỗ trống sớm nhất.
+Thời gian chờ ở trang chủ (đơn mới vào lúc này chờ bao lâu) chỉ là ước lượng: giả sử bếp
+làm ASSUMED_PARALLEL_ORDERS đơn cùng lúc (cố định trong code, không phải giới hạn thật của bếp),
+xếp lần lượt các đơn vào các "chỗ" đó, đơn nào cũng lấy chỗ trống sớm nhất.
 """
 
 import heapq
@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from app.models import Order, OrderStatus
 
 DEFAULT_PREP_MINUTES = 3      # món không rõ số phút
-DEFAULT_KITCHEN_CAPACITY = 2  # chi nhánh không rõ số đơn làm cùng lúc
+ASSUMED_PARALLEL_ORDERS = 2   # chỉ để ước lượng thời gian chờ ở trang chủ
 PACKING_MINUTES = 2           # mỗi đơn: dán phiếu mã đơn, đóng túi, đặt ra cửa sổ trạm 2
 TYPICAL_ORDER_MINUTES = 5 + PACKING_MINUTES  # đơn "điển hình" (burger 5 phút), dùng cho thời gian chờ ở trang chủ
 AGING_MINUTES = 10            # chờ quá lâu thì được đẩy lên đầu hàng bếp
@@ -135,7 +135,7 @@ def kitchen_orders(db: Session, station_id: int) -> list[Order]:
     )
 
 
-def recompute_station(db: Session, station_id: int, capacity: int) -> list[Order]:
+def recompute_station(db: Session, station_id: int) -> list[Order]:
     """Trả về hàng đợi bếp của chi nhánh theo thứ tự ưu tiên. Không commit.
 
     Đơn bếp chưa bắt đầu làm không có giờ hẹn xong (xóa giờ cũ nếu database còn giữ);
@@ -154,7 +154,7 @@ def start_preparing(order: Order) -> None:
     order.estimated_ready_at = now_utc() + timedelta(minutes=_prep(order))
 
 
-def wait_minutes_for_new_order(db: Session, station_id: int, capacity: int) -> int:
+def wait_minutes_for_new_order(db: Session, station_id: int) -> int:
     """Một đơn mới vào bếp lúc này phải chờ bao lâu mới bắt đầu được làm (trang chủ)."""
-    _, slots = schedule(kitchen_orders(db, station_id), capacity, now_utc())
+    _, slots = schedule(kitchen_orders(db, station_id), ASSUMED_PARALLEL_ORDERS, now_utc())
     return math.ceil(slots[0]) if slots else 0
