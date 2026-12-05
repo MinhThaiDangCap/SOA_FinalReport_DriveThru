@@ -127,6 +127,7 @@ class IssueCreate(BaseModel):
     """Bếp báo không làm được một món trong đơn đã thanh toán."""
     menu_item_id: int = Field(gt=0)
     note: str = Field(max_length=200)     # lý do, bắt buộc (trạm 1 đọc cho khách nghe)
+    can_make: int = Field(default=0, ge=0)  # còn làm được mấy phần (0 = không làm được phần nào)
 
     @field_validator("note")
     @classmethod
@@ -159,6 +160,13 @@ class IssueResolve(BaseModel):
             raise ValueError("Đổi món cần chọn món thay thế")
         return self
     
+class UnpaidItemEdit(BaseModel):
+    """Trạm 1 sửa món của đơn chưa thanh toán: đổi sang các món khác, hoặc bỏ (replacements rỗng)."""
+    menu_item_id: int = Field(gt=0)
+    replacements: list[ReplacementLine] = Field(default_factory=list, max_length=10)
+    note: str | None = Field(default=None, max_length=200)
+
+
 class StatusUpdate(BaseModel):
     # Bếp: PREPARING, READY. Trạm 2: COMPLETED.
     # AWAITING_PAYMENT do trạm 1 (check-in), CONFIRMED do payment-service báo đã trả tiền.
@@ -197,6 +205,8 @@ class PaymentConfirmIn(BaseModel):
     transaction_ref: str | None = Field(default=None, max_length=100)
     # Cách khách đã trả thật sự (payment-service biết rõ); None ở phiên bản cũ
     method: Literal["ZALOPAY", "CASH"] | None = None
+    # Số tiền khách thật sự trả (giao dịch tạo trước khi trạm 1 sửa đơn có thể là số cũ)
+    amount: int | None = Field(default=None, ge=0)
 
 
     # ---------- Mã giảm giá ----------

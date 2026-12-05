@@ -28,14 +28,16 @@ from app.models import (
     OrderItem,
     OrderStatus,
 )
+from app import payment_client
 from app.routers.orders import (
+    UNPAID_STATUSES,
     ensure_station,
     get_order_or_404,
     log_note,
     refresh_kitchen,
     station_of,
 )
-from app.schemas import IssueCreate, IssueResolve, OrderOut
+from app.schemas import IssueCreate, IssueResolve, OrderOut, UnpaidItemEdit
 from app.security import require_roles
 from app.state_machine import change_status
 
@@ -113,21 +115,25 @@ def report_issue(
         for i in order.issues
     ):
         raise HTTPException(status_code=409, detail="Món này đã được báo, đang chờ trạm 1 gọi khách")
+    if payload.can_make >= line.quantity:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Đơn có {line.quantity}× {line.item_name}: số phần còn làm được phải ít hơn {line.quantity}",
+        )
 
+    missing = line.quantity - payload.can_make      # issue.quantity = số phần thiếu
     order.issues.append(
         OrderIssue(
             menu_item_id=line.menu_item_id,
             item_name=line.item_name,
-            quantity=line.quantity,
+            quantity=missing,
             note=payload.note,
             reported_by=user["id"],
         )
     )
-    log_note(
-        order,
-        user["id"],
-        f"Bếp không làm được {line.quantity}× {line.item_name} ({payload.note}), chờ trạm 1 gọi khách",
-    )
+    what = (f"Bếp không làm được {line.quantity}× {line.item_name}" if payload.can_make == 0
+            else f"Bếp chỉ làm được {payload.can_make}/{line.quantity} {line.item_name}, thiếu {missing}")
+    log_note(order, user["id"], f"{what} ({payload.note}), chờ trạm 1 gọi khách")
     db.commit()
     db.refresh(order)
     return order
@@ -151,6 +157,63 @@ def station_issues(
     if station_id is not None:
         stmt = stmt.where(Order.station_id == station_id)
     return db.scalars(stmt).all()
+
+
+def take_out(order, line, qty: int) -> None:
+    """Bớt `qty` phần của một dòng món; hết phần thì bỏ hẳn dòng đó."""
+    if qty >= line.quantity:
+        order.items.remove(line)
+    else:
+        line.quantity -= qty
+
+
+def merge_lines(replacements, single_id: int | None, default_qty: int) -> dict[int, int]:
+    """Gộp các dòng trùng món; kiểu cũ (1 món) lấy số lượng mặc định."""
+    wanted: dict[int, int] = {}
+    if replacements:
+        for r in replacements:
+            wanted[r.menu_item_id] = wanted.get(r.menu_item_id, 0) + r.quantity
+    elif single_id is not None:
+        wanted[single_id] = default_qty
+    return wanted
+
+
+def swap_items(order: Order, line: OrderItem, qty: int, wanted: dict[int, int]) -> tuple[str, int]:
+    """Thay `qty` phần của `line` bằng các món trong `wanted` {menu_item_id: số lượng}.
+
+    Chỉ nhận món còn hàng ở cửa hàng này. Trả về ("1× Gà rán, 2× Kem", thời gian làm lâu nhất).
+    """
+    if not wanted:
+        raise HTTPException(status_code=400, detail="Hãy chọn món thay thế")
+    if line.menu_item_id in wanted:
+        raise HTTPException(status_code=400, detail="Hãy chọn món khác với món đang hết")
+    if any(q > 20 for q in wanted.values()):
+        raise HTTPException(status_code=400, detail="Mỗi món tối đa 20 phần")
+    menu = get_menu_items(order.station_id, list(wanted))
+    for mid in wanted:
+        m = menu.get(mid)
+        if m is None:
+            raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
+        if not m.get("available", True):
+            raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
+    take_out(order, line, qty)
+    for mid, q in wanted.items():
+        m = menu[mid]
+        same = next((i for i in order.items if i.menu_item_id == mid), None)
+        if same is not None:                    # món đã có trong đơn: cộng thêm số lượng
+            same.quantity += q
+        else:
+            order.items.append(
+                OrderItem(
+                    menu_item_id=mid,
+                    item_name=m["name"],
+                    unit_price=m["price"],
+                    quantity=q,
+                    prep_minutes=m.get("prep_minutes", 3),
+                )
+            )
+    names = ", ".join(f"{q}× {menu[mid]['name']}" for mid, q in wanted.items())
+    return names, max(menu[mid].get("prep_minutes", 3) for mid in wanted)
 
 
 # ---------- Trạm 1: ghi lựa chọn của khách ----------
@@ -179,6 +242,7 @@ def resolve_issue(
     if line is None:
         raise HTTPException(status_code=409, detail="Món này không còn trong đơn")
 
+    missing = min(issue.quantity, line.quantity)    # phần bếp không làm được (có thể chỉ một phần)
     now = datetime.now(timezone.utc)
     paid = order.total_amount - order.settle_amount   # số tiền khách đã trả ở trạm 1
     old_total = order.total_amount
@@ -199,52 +263,18 @@ def resolve_issue(
         )
     else:
         if payload.action == IssueResolution.SWAP.value:
-            # Gộp các dòng trùng món; kiểu cũ (1 món) giữ nguyên số lượng món bị hết
-            wanted: dict[int, int] = {}
-            if payload.replacements:
-                for r in payload.replacements:
-                    wanted[r.menu_item_id] = wanted.get(r.menu_item_id, 0) + r.quantity
-            else:
-                wanted[payload.replacement_item_id] = line.quantity
-            if line.menu_item_id in wanted:
-                raise HTTPException(status_code=400, detail="Hãy chọn món khác với món đang hết")
-            if any(q > 20 for q in wanted.values()):
-                raise HTTPException(status_code=400, detail="Mỗi món tối đa 20 phần")
-            menu = get_menu_items(order.station_id, list(wanted))
-            for mid in wanted:
-                m = menu.get(mid)
-                if m is None:
-                    raise HTTPException(status_code=400, detail="Món thay thế không có ở cửa hàng này")
-                if not m.get("available", True):
-                    raise HTTPException(status_code=400, detail=f"Món '{m['name']}' cũng đang hết")
-            order.items.remove(line)
-            for mid, qty in wanted.items():
-                m = menu[mid]
-                same = next((i for i in order.items if i.menu_item_id == mid), None)
-                if same is not None:            # món đã có trong đơn: cộng thêm số lượng
-                    same.quantity += qty
-                else:
-                    order.items.append(
-                        OrderItem(
-                            menu_item_id=mid,
-                            item_name=m["name"],
-                            unit_price=m["price"],
-                            quantity=qty,
-                            prep_minutes=m.get("prep_minutes", 3),
-                        )
-                    )
-            names = ", ".join(f"{qty}× {menu[mid]['name']}" for mid, qty in wanted.items())
+            wanted = merge_lines(payload.replacements, payload.replacement_item_id, missing)
+            names, new_prep = swap_items(order, line, missing, wanted)
             issue.replacement_item_id = next(iter(wanted))
             issue.replacement_name = names[:400]
-            what = f"đổi {line.quantity}× {issue.item_name} sang {names}"
-            new_prep = max(menu[mid].get("prep_minutes", 3) for mid in wanted)
+            what = f"đổi {missing}× {issue.item_name} sang {names}"
         else:  # DROP
-            if len(order.items) == 1:
+            if len(order.items) == 1 and missing >= line.quantity:
                 raise HTTPException(
                     status_code=409, detail="Đơn chỉ còn món này: chọn đổi món hoặc hủy đơn"
                 )
-            order.items.remove(line)
-            what = f"bỏ {line.quantity}× {issue.item_name}"
+            take_out(order, line, missing)
+            what = f"bỏ {missing}× {issue.item_name}"
             new_prep = 0
 
         recompute_totals(db, order)
@@ -324,6 +354,65 @@ def settle_cancelled(
         raise HTTPException(status_code=409, detail="Đơn này không có tiền cần trả lại")
     order.settled_at = datetime.now(timezone.utc)
     log_note(order, user["id"], f"Trạm 2 đã trả lại {money(order.settle_amount)} tiền mặt")
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+# ---------- Trạm 1: đổi / bỏ món của đơn CHƯA thanh toán (UC13) ----------
+@router.post("/{order_id}/edit-item", response_model=OrderOut)
+def edit_unpaid_item(
+    order_id: int,
+    payload: UnpaidItemEdit,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+):
+    """Khách ở trạm 1, món trong đơn đang hết (hoặc khách muốn đổi): trạm 1 đổi / bỏ món
+    trước khi thu tiền. Đơn chưa trả tiền nên chỉ tính lại tổng tiền, không có chênh lệch.
+
+    replacements rỗng = bỏ món đó (đơn phải còn món khác).
+    """
+    order = get_order_or_404(db, order_id)
+    ensure_station(user, order)
+    # Đang trả ZaloPay: hỏi ZaloPay trước, khách có thể vừa trả xong theo số tiền cũ
+    if order.payment_method == "ZALOPAY" and order.status in (
+        S.AWAITING_PAYMENT.value,
+        S.PENDING_PAYMENT.value,
+    ):
+        payment_client.is_paid(order.id, sync=True)
+        db.expire_all()
+    order = get_order_or_404(db, order_id, lock=True)
+    if order.status not in UNPAID_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail="Đơn đã thanh toán (hoặc đã hủy) nên không sửa ở đây được nữa",
+        )
+
+    line = next((i for i in order.items if i.menu_item_id == payload.menu_item_id), None)
+    if line is None:
+        raise HTTPException(status_code=400, detail="Món này không có trong đơn")
+    old_total = order.total_amount
+    qty = line.quantity
+    if payload.replacements:
+        wanted = merge_lines(payload.replacements, None, qty)
+        names, _ = swap_items(order, line, qty, wanted)
+        what = f"đổi {qty}× {line.item_name} sang {names}"
+    else:
+        if len(order.items) == 1:
+            raise HTTPException(
+                status_code=409, detail="Đơn chỉ có món này: đổi sang món khác hoặc hủy đơn"
+            )
+        take_out(order, line, qty)
+        what = f"bỏ {qty}× {line.item_name}"
+
+    recompute_totals(db, order)
+    extra = f" ({payload.note})" if payload.note else ""
+    who = "Quản lý cửa hàng" if user["role"] == "MANAGER" else "Trạm 1"
+    log_note(
+        order, user["id"],
+        f"{who} sửa đơn theo yêu cầu khách: {what}{extra}, "
+        f"tổng tiền {money(old_total)} → {money(order.total_amount)}",
+    )
     db.commit()
     db.refresh(order)
     return order

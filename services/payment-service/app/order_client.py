@@ -32,12 +32,13 @@ def get_order(order_id: int) -> tuple[int, dict]:
 
 
 def mark_paid(
-    order_id: int, transaction_ref: str | None, method: str | None = None
+    order_id: int, transaction_ref: str | None, method: str | None = None,
+    amount: int | None = None,
 ) -> tuple[int, dict]:
-    """Báo order-service khách đã trả tiền (method: CASH | ZALOPAY): đơn vào bếp."""
+    """Báo order-service khách đã trả tiền (method: CASH | ZALOPAY; amount: số tiền thật đã trả)."""
     resp = _request(
         "POST",
         f"/internal/orders/{order_id}/payment-confirmed",
-        json={"transaction_ref": transaction_ref, "method": method},
+        json={"transaction_ref": transaction_ref, "method": method, "amount": amount},
     )
     return resp.status_code, resp.json()

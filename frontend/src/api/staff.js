@@ -48,8 +48,10 @@ export const getStationReviews = (stationId, rating) =>
 
 // ----- Bếp không làm được món trong đơn đã thanh toán -----
 /** Bếp báo không làm được một món của đơn (đơn chờ làm hoặc đang làm). */
-export const reportOrderIssue = (orderId, menuItemId, note) =>
-  client.post(`/orders/${orderId}/issues`, { menu_item_id: menuItemId, note: note || null }).then((r) => r.data)
+export const reportOrderIssue = (orderId, menuItemId, note, canMake = 0) =>
+  client
+    .post(`/orders/${orderId}/issues`, { menu_item_id: menuItemId, note, can_make: canMake })
+    .then((r) => r.data)
 
 /** Bếp đã xem đơn bị sửa (đổi / bỏ món, hoặc đơn bị hủy). */
 export const ackOrderChanges = (orderId) =>
@@ -66,6 +68,12 @@ export const resolveOrderIssue = (orderId, issueId, action, replacements, note) 
       replacements: action === 'SWAP' ? replacements : null,
       note: note || null,
     })
+    .then((r) => r.data)
+
+/** Trạm 1 sửa món của đơn chưa thanh toán: đổi sang các món khác, hoặc bỏ (replacements rỗng). */
+export const editUnpaidItem = (orderId, menuItemId, replacements, note) =>
+  client
+    .post(`/orders/${orderId}/edit-item`, { menu_item_id: menuItemId, replacements, note: note || null })
     .then((r) => r.data)
 
 /** Trạm 2: đơn bị hủy vì hết món, cần trả lại tiền. */

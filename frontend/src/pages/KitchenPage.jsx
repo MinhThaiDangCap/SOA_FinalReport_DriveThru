@@ -199,9 +199,15 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
         {order.items.map((i) => {
           const issue = openIssues.find((x) => x.menu_item_id === i.menu_item_id)
           return (
-            <li key={i.menu_item_id} className={issue ? 'item-struck' : undefined}>
+            <li key={i.menu_item_id} className={issue && issue.quantity >= i.quantity ? 'item-struck' : undefined}>
               <strong>{i.quantity}×</strong> {i.item_name}
-              {issue && <span className="item-soldout-tag">Không làm được</span>}
+              {issue && (
+                <span className="item-soldout-tag">
+                  {issue.quantity >= i.quantity
+                    ? 'Không làm được'
+                    : `Làm được ${i.quantity - issue.quantity}/${i.quantity}, thiếu ${issue.quantity}`}
+                </span>
+              )}
             </li>
           )
         })}
@@ -262,13 +268,19 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
   const [itemId, setItemId] = useState(choices[0]?.menu_item_id ?? null)
   const [note, setNote] = useState('')
   const [alsoSoldOut, setAlsoSoldOut] = useState(true)
+  const [canMake, setCanMake] = useState(0)
+  const line = choices.find((i) => i.menu_item_id === itemId)
+  const pick = (id) => {
+    setItemId(id)
+    setCanMake(0)
+  }
   return (
     <ConfirmDialog
       title={`Mã ${order.pickup_code}: không làm được món nào?`}
       confirmLabel="Báo trạm 1 gọi khách"
       confirmDisabled={!itemId || note.trim().length < 2}
       busy={busy}
-      onConfirm={() => onSend(order, choices.find((i) => i.menu_item_id === itemId), note.trim(), alsoSoldOut)}
+      onConfirm={() => onSend(order, line, note.trim(), alsoSoldOut, canMake)}
       onCancel={onCancel}
     >
       {choices.length === 0 ? (
@@ -286,12 +298,32 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
                   type="radio"
                   name="issue-item"
                   checked={itemId === i.menu_item_id}
-                  onChange={() => setItemId(i.menu_item_id)}
+                  onChange={() => pick(i.menu_item_id)}
                 />
                 {i.quantity}× {i.item_name} · {formatPrice(i.unit_price * i.quantity)}
               </label>
             ))}
           </div>
+          {line && line.quantity > 1 && (
+            <div className="can-make">
+              <span>
+                Còn làm được mấy phần?
+                <small> (không bắt buộc, mặc định 0 = không làm được phần nào)</small>
+              </span>
+              <div className="qty-stepper" role="group" aria-label="Còn làm được mấy phần">
+                <button type="button" disabled={canMake <= 0} onClick={() => setCanMake(canMake - 1)} aria-label="Bớt">
+                  −
+                </button>
+                <span>{canMake}</span>
+                <button type="button" disabled={canMake >= line.quantity - 1} onClick={() => setCanMake(canMake + 1)} aria-label="Thêm">
+                  +
+                </button>
+              </div>
+              <span className="muted">
+                / {line.quantity} · thiếu <strong>{line.quantity - canMake}</strong>
+              </span>
+            </div>
+          )}
           <label className="field">
             Lý do (bắt buộc, trạm 1 sẽ đọc cho khách)
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} required placeholder="Ví dụ: hết bò, rơi gà" />
@@ -358,11 +390,11 @@ function KitchenQueue() {
     }
   }
 
-  async function sendIssue(order, item, note, alsoSoldOut) {
+  async function sendIssue(order, item, note, alsoSoldOut, canMake) {
     setBusyId(order.id)
     setNotice('')
     try {
-      await reportOrderIssue(order.id, item.menu_item_id, note)
+      await reportOrderIssue(order.id, item.menu_item_id, note, canMake)
       if (alsoSoldOut) {
         // Báo hết món cho quản lý; món đã được báo / đã tắt thì bỏ qua lỗi
         await reportSoldOut(order.station_id, item.menu_item_id, note).catch(() => {})

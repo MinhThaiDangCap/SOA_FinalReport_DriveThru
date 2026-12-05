@@ -272,6 +272,15 @@ def check_in(
     ensure_station(user, order)
 
     if order.status == S.HOLD.value:
+        # UC13: món đã tắt (hết) thì phải đổi / bỏ trước khi thu tiền
+        menu = get_menu_items(order.station_id, [i.menu_item_id for i in order.items])
+        out = [i.item_name for i in order.items
+               if not (menu.get(i.menu_item_id) or {}).get("available", True)]
+        if out:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Đơn có món đang hết: {', '.join(out)}. Đổi hoặc bỏ món trước khi thu tiền",
+            )
         order.payment_method = payload.payment_method
         order.checked_in_at = datetime.now(timezone.utc)
         method = "tiền mặt" if payload.payment_method == "CASH" else "ZaloPay"

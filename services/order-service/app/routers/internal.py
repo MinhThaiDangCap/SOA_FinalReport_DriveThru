@@ -47,6 +47,12 @@ def payment_confirmed(
         note = f"Đã thanh toán {paid_with}, đơn vào bếp"
         if payload.transaction_ref and method == "ZALOPAY":
             note += f" (mã GD: {payload.transaction_ref})"
+        if payload.amount is not None and payload.amount != order.total_amount:
+            # Khách trả theo giao dịch tạo trước khi trạm 1 đổi món: trạm 2 thu / trả phần lệch
+            order.settle_amount = order.total_amount - payload.amount
+            diff = abs(order.settle_amount)
+            note += (f"; khách trả {payload.amount:,}đ theo số tiền trước khi sửa đơn, trạm 2 "
+                     f"{'thu thêm' if order.settle_amount > 0 else 'trả lại'} {diff:,}đ").replace(",", ".")
         change_status(order, OrderStatus.CONFIRMED, None, note)
         order.confirmed_at = datetime.now(timezone.utc)
         refresh_kitchen(db, order.station_id)   # xếp đơn vào hàng đợi bếp, tính giờ xong
