@@ -126,9 +126,7 @@ def report_issue(
     log_note(
         order,
         user["id"],
-        f"Bếp không làm được {line.quantity}× {line.item_name}"
-        + (f" ({payload.note})" if payload.note else "")
-        + ", chờ trạm 1 gọi khách",
+        f"Bếp không làm được {line.quantity}× {line.item_name} ({payload.note}), chờ trạm 1 gọi khách",
     )
     db.commit()
     db.refresh(order)

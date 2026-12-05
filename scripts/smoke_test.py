@@ -289,7 +289,7 @@ def main():
     expect(api, "Bếp bắt đầu làm", "PATCH", f"/api/orders/{o['id']}/status", 200,
            token=kitchen, body={"status": "PREPARING"})
     expect(api, "Trạm 1 không báo thay bếp -> 403", "POST", f"/api/orders/{o['id']}/issues", 403,
-           token=staff, body={"menu_item_id": item["id"]})
+           token=staff, body={"menu_item_id": item["id"], "note": "Hết nguyên liệu"})
     rep = expect(api, "Bếp báo không làm được món", "POST", f"/api/orders/{o['id']}/issues", 201,
                  token=kitchen, body={"menu_item_id": item["id"], "note": "Hết nguyên liệu"})
     issue_id = rep["issues"][0]["id"]
@@ -316,7 +316,7 @@ def main():
 
     o = paid_order(1)
     rep = expect(api, "Bếp báo không làm được (đơn thứ 2)", "POST", f"/api/orders/{o['id']}/issues", 201,
-                 token=kitchen, body={"menu_item_id": item["id"]})
+                 token=kitchen, body={"menu_item_id": item["id"], "note": "Hết nguyên liệu"})
     cancelled = expect(api, "Trạm 1 ghi: khách hủy đơn", "POST",
                        f"/api/orders/{o['id']}/issues/{rep['issues'][0]['id']}/resolve", 200,
                        token=staff, body={"action": "CANCEL_ORDER"})

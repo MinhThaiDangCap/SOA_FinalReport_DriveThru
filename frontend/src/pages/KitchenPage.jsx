@@ -185,7 +185,8 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
       </div>
       {openIssues.length > 0 && (
         <div className="ticket-flag flag-soldout">
-          <Icon name="alert" size={16} /> Chờ trạm 1 gọi khách đổi món · làm tiếp các món còn lại
+          <Icon name="alert" size={16} /> Chờ trạm 1 gọi khách xử lý món không làm được
+          {preparing ? ' · làm tiếp các món còn lại' : ' · chưa bắt đầu làm đơn này'}
         </div>
       )}
       {unseen.length > 0 && (
@@ -233,13 +234,19 @@ function KitchenTicket({ order, index, busy, onAction, onIssue, onAck }) {
             type="button"
             className="btn btn-small"
             disabled={busy || blocked}
-            title={blocked ? 'Chờ trạm 1 gọi khách đổi món' : undefined}
+            title={blocked ? 'Chờ trạm 1 gọi khách xử lý xong mới báo xong' : undefined}
             onClick={() => onAction(order, 'READY')}
           >
             Đã dán phiếu · Món đã xong
           </button>
         ) : (
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => onAction(order, 'PREPARING')}>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={busy || blocked}
+            title={blocked ? 'Chờ trạm 1 gọi khách xử lý xong mới bắt đầu làm' : undefined}
+            onClick={() => onAction(order, 'PREPARING')}
+          >
             Bắt đầu làm
           </button>
         )}
@@ -259,7 +266,7 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
     <ConfirmDialog
       title={`Mã ${order.pickup_code}: không làm được món nào?`}
       confirmLabel="Báo trạm 1 gọi khách"
-      confirmDisabled={!itemId}
+      confirmDisabled={!itemId || note.trim().length < 2}
       busy={busy}
       onConfirm={() => onSend(order, choices.find((i) => i.menu_item_id === itemId), note.trim(), alsoSoldOut)}
       onCancel={onCancel}
@@ -268,7 +275,10 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
         <p>Các món của đơn này đều đã được báo, đang chờ trạm 1 gọi khách.</p>
       ) : (
         <>
-          <p>Trạm 1 sẽ gọi khách ({order.contact_phone}) để đổi món, bỏ món hoặc hủy đơn. Các món khác vẫn làm bình thường.</p>
+          <p>Trạm 1 sẽ gọi khách ({order.contact_phone}) để đổi món, bỏ món hoặc hủy đơn.{' '}
+            {order.status === 'PREPARING'
+              ? 'Các món khác vẫn làm bình thường.'
+              : 'Đơn chưa bắt đầu làm sẽ chờ trạm 1 xử lý xong mới làm.'}</p>
           <div className="issue-choices">
             {choices.map((i) => (
               <label key={i.menu_item_id} className="radio-row">
@@ -283,8 +293,8 @@ function IssueDialog({ order, busy, onSend, onCancel }) {
             ))}
           </div>
           <label className="field">
-            Lý do (không bắt buộc)
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ví dụ: hết bò, rơi gà" />
+            Lý do (bắt buộc, trạm 1 sẽ đọc cho khách)
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} required placeholder="Ví dụ: hết bò, rơi gà" />
           </label>
           <label className="radio-row">
             <input type="checkbox" checked={alsoSoldOut} onChange={(e) => setAlsoSoldOut(e.target.checked)} />

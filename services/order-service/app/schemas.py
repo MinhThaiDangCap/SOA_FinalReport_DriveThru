@@ -126,7 +126,15 @@ class OrderOut(BaseModel):
 class IssueCreate(BaseModel):
     """Bếp báo không làm được một món trong đơn đã thanh toán."""
     menu_item_id: int = Field(gt=0)
-    note: str | None = Field(default=None, max_length=200)
+    note: str = Field(max_length=200)     # lý do, bắt buộc (trạm 1 đọc cho khách nghe)
+
+    @field_validator("note")
+    @classmethod
+    def note_required(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Nhập lý do không làm được món")
+        return v
 
 
 class IssueResolve(BaseModel):

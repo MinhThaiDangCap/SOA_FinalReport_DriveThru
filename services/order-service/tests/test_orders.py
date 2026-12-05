@@ -623,10 +623,38 @@ def test_kitchen_reports_issue_station1_sees_it(client):
     assert client.get("/api/orders/station/issues", headers=auth(21, "STAFF", 2)).json() == []
     assert client.get("/api/orders/station/issues", headers=KITCHEN1).status_code == 403
 
-    # Bếp vẫn bắt đầu làm các món khác, nhưng chưa được bấm xong
-    assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
+    # Đơn chưa bắt đầu làm: chờ trạm 1 gọi khách xong mới được bắt đầu (và chưa được bấm xong)
+    r = set_status(client, oid, "PREPARING", KITCHEN1)
+    assert r.status_code == 409 and "trạm 1" in r.json()["detail"]
     r = set_status(client, oid, "READY", KITCHEN1)
     assert r.status_code == 409 and "trạm 1" in r.json()["detail"]
+
+
+def test_issue_reason_required(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    assert report(client, oid, note="").status_code == 422
+    assert report(client, oid, note="   ").status_code == 422
+    assert client.post(f"/api/orders/{oid}/issues", json={"menu_item_id": 1},
+                       headers=KITCHEN1).status_code == 422
+    assert report(client, oid, note="Hết bò").status_code == 201
+
+
+def test_start_blocked_until_station1_resolves(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    issue_id = report(client, oid).json()["issues"][0]["id"]
+    assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 409
+    assert resolve(client, oid, issue_id, "DROP").status_code == 200
+    r = set_status(client, oid, "PREPARING", KITCHEN1)                    # chưa xem thay đổi
+    assert r.status_code == 409 and "Đã xem thay đổi" in r.json()["detail"]
+    assert client.post(f"/api/orders/{oid}/issues/ack", headers=KITCHEN1).status_code == 200
+    assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
+
+
+def test_issue_while_preparing_keeps_cooking(client):
+    oid = in_kitchen(client, TWO_ITEMS)
+    assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
+    assert report(client, oid).status_code == 201                          # đang làm vẫn báo được
+    assert set_status(client, oid, "READY", KITCHEN1).status_code == 409
 
 
 def test_issue_only_while_in_kitchen(client):
