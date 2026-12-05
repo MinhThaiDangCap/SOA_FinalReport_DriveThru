@@ -417,13 +417,19 @@ def test_available_coupons_for_customer(client):
 
 
 # ---------- Mod (MANAGER): quản lý một cửa hàng ----------
-def test_manager_runs_own_station_and_sees_only_its_stats(client):
+def test_manager_does_not_run_stations_and_sees_only_its_stats(client):
     mod1, mod2 = auth(50, "MANAGER", 1), auth(51, "MANAGER", 2)
     oid = place(client)["id"]                                    # đơn ở chi nhánh 1
-    # Làm thay trạm 1 khi thiếu người, chỉ ở cửa hàng mình
-    assert check_in(client, oid, headers=mod2).status_code == 403
-    assert check_in(client, oid, headers=mod1).status_code == 200
-    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 200
+    # Quản lý không làm thay trạm 1, bếp, trạm 2: chỉ theo dõi đơn của cửa hàng mình
+    assert check_in(client, oid, headers=mod1).status_code == 403
+    assert client.get("/api/orders/station/holds", headers=mod1).status_code == 403
+    assert client.post(f"/api/orders/{oid}/cancel", headers=mod1).status_code == 403
+    assert client.get("/api/orders/kitchen", headers=mod1).status_code == 403
+    assert client.get(f"/api/orders/{oid}", headers=mod1).status_code == 200
+    assert client.get(f"/api/orders/{oid}", headers=mod2).status_code == 403
+    oid = in_kitchen(client)
+    assert set_status(client, oid, "PREPARING", mod1).status_code == 403
+    assert report(client, oid, headers=mod1).status_code == 403
 
     other = place(client, body={**BODY, "station_id": 2})        # đơn ở chi nhánh 2
     stats_mod = client.get("/api/orders/stats", headers=mod1).json()

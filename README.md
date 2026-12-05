@@ -43,7 +43,7 @@ Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy t
 - JWT do `auth-service` phát, các service khác tự kiểm tra bằng cùng `JWT_SECRET`.
 - Giá tiền luôn tính ở server, không tin giá client gửi lên.
 
-**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: tiếp nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
+**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: tiếp nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: giám sát **một** chi nhánh, xem được từng đơn nhưng **không** làm thay trạm 1, bếp, trạm 2), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
 
 **Trạng thái đơn hàng:**
 ```

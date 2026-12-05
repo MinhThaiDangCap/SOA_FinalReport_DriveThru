@@ -232,12 +232,12 @@ def _send_to_kitchen(order_id: int, txn_ref: str) -> None:
 def confirm_cash(
     payload: CashConfirm,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     order = fetch_order(payload.order_id)
 
     # Nhân viên trạm 1 và mod (quản lý cửa hàng) chỉ thu tiền đơn của cửa hàng mình
-    if user["role"] in ("STAFF", "MANAGER") and user["station_id"] != order["station_id"]:
+    if user["role"] == "STAFF" and user["station_id"] != order["station_id"]:
         raise HTTPException(status_code=403, detail="Đơn này thuộc cửa hàng khác")
     if order["status"] == "HOLD":
         raise HTTPException(

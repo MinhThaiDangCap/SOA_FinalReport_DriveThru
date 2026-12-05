@@ -99,7 +99,7 @@ def report_issue(
     order_id: int,
     payload: IssueCreate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
+    user: dict = Depends(require_roles("KITCHEN")),
 ):
     order = get_order_or_404(db, order_id, lock=True)
     ensure_station(user, order)
@@ -144,7 +144,7 @@ def report_issue(
 def station_issues(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy cửa hàng trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     station_id = station_of(user, station_id)
     stmt = (
@@ -223,7 +223,7 @@ def resolve_issue(
     issue_id: int,
     payload: IssueResolve,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     order = get_order_or_404(db, order_id)
     ensure_station(user, order)
@@ -307,7 +307,7 @@ def resolve_issue(
 def acknowledge_changes(
     order_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("KITCHEN", "MANAGER")),
+    user: dict = Depends(require_roles("KITCHEN")),
 ):
     order = get_order_or_404(db, order_id, lock=True)
     ensure_station(user, order)
@@ -325,7 +325,7 @@ def acknowledge_changes(
 def pending_refunds(
     station_id: int | None = Query(default=None, description="Không dùng: luôn lấy cửa hàng trong token"),
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
+    user: dict = Depends(require_roles("DELIVERY")),
 ):
     station_id = station_of(user, station_id)
     stmt = select(Order).where(
@@ -342,7 +342,7 @@ def pending_refunds(
 def settle_cancelled(
     order_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("DELIVERY", "MANAGER")),
+    user: dict = Depends(require_roles("DELIVERY")),
 ):
     """Trạm 2 đã trả lại tiền cho đơn bị hủy vì hết món.
 
@@ -365,7 +365,7 @@ def edit_unpaid_item(
     order_id: int,
     payload: UnpaidItemEdit,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_roles("STAFF", "MANAGER")),
+    user: dict = Depends(require_roles("STAFF")),
 ):
     """Khách ở trạm 1, món trong đơn đang hết (hoặc khách muốn đổi): trạm 1 đổi / bỏ món
     trước khi thu tiền. Đơn chưa trả tiền nên chỉ tính lại tổng tiền, không có chênh lệch.
@@ -407,7 +407,7 @@ def edit_unpaid_item(
 
     recompute_totals(db, order)
     extra = f" ({payload.note})" if payload.note else ""
-    who = "Quản lý cửa hàng" if user["role"] == "MANAGER" else "Trạm 1"
+    who = "Trạm 1"
     log_note(
         order, user["id"],
         f"{who} sửa đơn theo yêu cầu khách: {what}{extra}, "
