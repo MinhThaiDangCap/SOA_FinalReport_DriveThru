@@ -364,14 +364,14 @@ export default function OrderBoard({ stationId, stationNames }) {
           {shown.length} đơn đang xử lý
           {counterCount > 0 && <strong className="bar-arrived"> · {counterCount} xe ở quầy trạm 1</strong>}
           {foodCount > 0 && <span> · {foodCount} xe chờ món</span>}
-          {noShow > 0 && <strong className="bar-overdue"> · {noShow} đơn quá giờ hẹn tới</strong>}
+          {noShow > 0 && <strong className="bar-no-show"> · {noShow} đơn quá giờ hẹn tới</strong>}
           {lateStart > 0 && <strong className="bar-late-start"> · {lateStart} đơn nhận trễ</strong>}
           {overdueCount > 0 && <strong className="bar-overdue"> · {overdueCount} đơn làm quá giờ hẹn</strong>}
           {updatedAt && ` · cập nhật lúc ${updatedAt.toLocaleTimeString('vi-VN')}`}
           <span className="late-legend">
             <span className="legend-late-start">Nhận trễ</span> vào bếp từ {LATE_START_MINUTES} phút mà bếp chưa bắt
             đầu làm · <span className="legend-overdue">Làm quá giờ hẹn</span> bếp đang làm nhưng đã qua giờ hẹn xong ·{' '}
-            <span className="legend-overdue">Quá giờ hẹn tới</span> khách đặt trước chưa tới trạm 1
+            <span className="legend-no-show">Quá giờ hẹn tới</span> khách đặt trước chưa tới trạm 1
           </span>
         </span>
         <NotificationBell

@@ -83,7 +83,7 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
   const awaiting = order.status === 'AWAITING_PAYMENT'
   const missing = order.items.filter((i) => soldOut[i.menu_item_id])
   return (
-    <li className={`ticket${order.is_overdue ? ' ticket-overdue' : ''}${awaiting ? ' ticket-arrived' : ''}${missing.length ? ' ticket-soldout' : ''}`}>
+    <li className={`ticket${order.is_overdue ? ' ticket-no-show' : ''}${awaiting ? ' ticket-arrived' : ''}${missing.length ? ' ticket-soldout' : ''}`}>
       <div className="ticket-head">
         <span className="pickup-chip">Mã {order.pickup_code}</span>
         <LicensePlate value={order.license_plate} size="md" />
@@ -94,7 +94,7 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
         </div>
       )}
       {order.is_overdue && (
-        <div className="ticket-flag flag-overdue">
+        <div className="ticket-flag flag-no-show">
           <Icon name="clock" size={18} />
           <span>
             <strong>Quá giờ hẹn tới</strong> ({formatTime(order.hold_expires_at)}) · gọi {order.contact_phone}, khách
@@ -498,7 +498,7 @@ const atCounter = (o) => o.status === 'AWAITING_PAYMENT'
 const VIEWS = [
   { key: 'all', label: 'Tất cả', match: () => true },
   { key: 'coming', label: 'Chờ khách tới', match: (o) => o.status === 'HOLD' && !o.is_overdue },
-  { key: 'overdue', label: 'Quá giờ hẹn tới', match: (o) => o.status === 'HOLD' && o.is_overdue },
+  { key: 'noshow', label: 'Quá giờ hẹn tới', match: (o) => o.status === 'HOLD' && o.is_overdue },
   { key: 'soldout', label: 'Có món hết', match: (o, soldOut) => hasSoldOut(o, soldOut) },
 ]
 const VIEW_KEY = 'station1_view'
@@ -671,7 +671,7 @@ export default function StationOne() {
         <div className="station-filter station1-views" role="tablist" aria-label="Lọc đơn trạm 1">
           {VIEWS.map((v) => {
             const count = countOf(v)
-            const alert = count > 0 && (v.key === 'overdue' || v.key === 'soldout')
+            const alert = count > 0 && (v.key === 'noshow' || v.key === 'soldout')
             return (
               <button
                 key={v.key}

@@ -425,13 +425,117 @@
 }
 
 /* Tab lọc đơn trạm 1: tab có việc gấp được tô màu khi chưa chọn */
-.station-chip.chip-overdue:not(.on) {
-  border-color: #f87171;
-  background: #fef2f2;
-  color: #b91c1c;
+.station-chip.chip-noshow:not(.on) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
 }
 .station-chip.chip-soldout:not(.on) {
   border-color: #f59e0b;
   background: #fffbeb;
   color: #92400e;
+}
+
+/* ===== Màu cảnh báo trên màn hình trạm 1, bếp, quản lý =====
+ * Đỏ  : CHỈ 2 loại trễ: nhận trễ (vào bếp 10 phút chưa làm) và làm quá giờ hẹn.
+ * Vàng: cần để ý nhưng không trễ: quá giờ hẹn tới, món hết, gọi khách, đơn bị sửa / hủy.
+ * Xám : thông tin thường: xe ở quầy, xe chờ món, đang làm. */
+:root {
+  --alarm-bg: #fee2e2;
+  --alarm-ink: #b91c1c;
+  --alarm-line: #ef4444;
+  --info-bg: #eef2f6;
+  --info-ink: #334155;
+  --info-line: #94a3b8;
+  --notice-line: #f59e0b;
+}
+
+/* Xám: nhãn mặc định trên thẻ đơn, xe đã tới / đang làm */
+.ticket-flag {
+  background: var(--info-bg);
+  color: var(--info-ink);
+}
+.ticket-arrived {
+  border: 2px solid var(--info-line);
+  background: var(--surface);
+}
+.bar-arrived {
+  color: var(--ink);
+}
+
+/* Đỏ: nhận trễ (cùng màu với làm quá giờ hẹn) */
+.ticket-flag.flag-late,
+.ticket-flag.flag-late-start,
+.legend-late-start,
+.station-chip .chip-late-start {
+  background: var(--alarm-bg);
+  color: var(--alarm-ink);
+}
+.bar-late-start,
+.hint-late h3 {
+  color: var(--alarm-ink);
+}
+.hint-late {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+.ticket-late-wait,
+.ticket.ticket-late-start,
+.ticket.ticket-overdue {
+  border: 2px solid var(--alarm-line);
+}
+
+/* Vàng: quá giờ hẹn tới (trạm 1 gọi khách) */
+.ticket-flag.flag-no-show,
+.legend-no-show {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.legend-no-show {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.bar-no-show {
+  color: var(--warn-ink);
+}
+.ticket.ticket-no-show {
+  border: 2px solid var(--notice-line);
+  background: var(--surface);
+}
+
+/* Vàng: món hết, đơn cần gọi khách, đơn bị sửa / bị hủy */
+.item-soldout-tag,
+.flag-changed,
+.flag-cancelled {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.ticket-items .item-soldout,
+.soldout-chips .chip-off {
+  color: var(--warn-ink);
+}
+.soldout-chips .chip-off {
+  border-color: var(--notice-line);
+}
+.changed-badge {
+  background: var(--notice-line);
+  color: #fff;
+}
+.ticket-changed,
+.ticket-cancelled {
+  border-color: var(--notice-line);
+  box-shadow: 0 0 0 2px var(--notice-line) inset;
+  background: var(--surface);
+}
+.issue-box {
+  border-color: var(--notice-line);
+  background: var(--warn-bg);
+}
+.issue-box h3 {
+  color: var(--warn-ink);
+}
+.issue-phone {
+  color: var(--ink);
 }
