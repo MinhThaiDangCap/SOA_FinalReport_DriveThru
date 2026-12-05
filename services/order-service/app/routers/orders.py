@@ -253,7 +253,7 @@ def lookup_orders(
     return db.scalars(stmt.order_by(Order.id.desc()).limit(20)).all()
 
 
-# ---------- Trạm 1: nhận đơn, khách chọn cách trả ----------
+# ---------- Trạm 1: tiếp nhận đơn, khách chọn cách trả ----------
 @router.post("/{order_id}/check-in", response_model=OrderOut)
 def check_in(
     order_id: int,
@@ -275,7 +275,7 @@ def check_in(
         order.payment_method = payload.payment_method
         order.checked_in_at = datetime.now(timezone.utc)
         method = "tiền mặt" if payload.payment_method == "CASH" else "ZaloPay"
-        change_status(order, S.AWAITING_PAYMENT, user["id"], f"Trạm 1 nhận đơn, khách trả {method}")
+        change_status(order, S.AWAITING_PAYMENT, user["id"], f"Trạm 1 tiếp nhận đơn, khách trả {method}")
     elif order.status == S.AWAITING_PAYMENT.value:
         if order.payment_method != payload.payment_method:
             order.payment_method = payload.payment_method
@@ -542,7 +542,7 @@ def cancel_order(
 
     # Đơn đang trả ZaloPay: khách có thể vừa trả xong mà callback chưa tới. Hỏi
     # payment-service (tự tra cứu ZaloPay) TRƯỚC khi khóa đơn: nếu đã trả thì payment-service
-    # gọi lại order-service xác nhận đơn, đơn vào bếp và không hủy được nữa.
+    # gọi lại order-service báo đã trả tiền, đơn vào bếp và không hủy được nữa.
     if order.payment_method == "ZALOPAY" and order.status in (
         S.AWAITING_PAYMENT.value,
         S.PENDING_PAYMENT.value,

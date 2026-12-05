@@ -126,7 +126,7 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
               disabled={busy}
               onClick={() => onCheckIn(order, m.value)}
             >
-              <Icon name={m.icon} size={16} /> Nhận đơn · {m.title}
+              <Icon name={m.icon} size={16} /> Tiếp nhận đơn · {m.title}
             </button>
           ))}
         </div>

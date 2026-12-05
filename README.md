@@ -31,7 +31,7 @@ Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy t
 |---|---|---|---|
 | `auth-service` | 8001 | `auth_db` | Đăng ký, đăng nhập, JWT, tài khoản trạm 1, trạm 2, bếp và quản lý cửa hàng |
 | `menu-service` | 8002 | `menu_db` | Cửa hàng, danh mục, món ăn (số phút làm), còn / hết món, bếp báo hết món và quản lý duyệt |
-| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, giờ hẹn xong (khi bếp bắt đầu làm), mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn nhận trễ |
+| `order-service` | 8003 | `order_db` | Đặt trước, mã nhận món, trạm 1 / bếp / trạm 2, hàng đợi ưu tiên, giờ hẹn xong (khi bếp bắt đầu làm), mã giảm giá theo cửa hàng, hành trình đơn, báo cáo đơn trễ (nhận trễ, làm quá giờ hẹn) |
 | `payment-service` | 8004 | `payment_db` | Thanh toán ZaloPay và thu tiền mặt tại trạm 1 |
 | `feedback-service` | 8005 | `feedback_db` | Đánh giá 1–5 sao, thống kê theo cửa hàng |
 | `gateway` | **8080** | — | Giao diện web và định tuyến API tới các service |
@@ -43,12 +43,12 @@ Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy t
 - JWT do `auth-service` phát, các service khác tự kiểm tra bằng cùng `JWT_SECRET`.
 - Giá tiền luôn tính ở server, không tin giá client gửi lên.
 
-**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
+**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: tiếp nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
 
 **Trạng thái đơn hàng:**
 ```
 HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──▶ READY ──▶ COMPLETED
- │        (trạm 1 nhận đơn)   (đã trả tiền,   (bếp làm)   (mời ra    (trạm 2
+ │        (trạm 1 tiếp nhận đơn)   (đã trả tiền,   (bếp làm)   (mời ra    (trạm 2
  │              │               vào bếp)                    trạm 2)    giao)
  └──────────────┴──▶ CANCELLED   (chỉ đơn chưa trả tiền: khách tự hủy hoặc trạm 1 hủy)
 ```
@@ -149,7 +149,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn → bếp báo không làm được món, trạm 1 gọi khách đổi món / hủy đơn, trạm 2 thu / trả chênh lệch. Cuối cùng in `ĐẠT: 126 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 tiếp nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn → bếp báo không làm được món, trạm 1 gọi khách đổi món / hủy đơn, trạm 2 thu / trả chênh lệch. Cuối cùng in `ĐẠT: 126 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -174,7 +174,7 @@ bash scripts/check-db-isolation.sh
 |---|---|---|
 | Quản lý cửa hàng (mod) | `manager1@drivethru.vn` | GoLane Quận 7 |
 | Admin | `admin@drivethru.vn` | Toàn hệ thống |
-| Nhân viên trạm 1 (nhận đơn, thu tiền) | `staff1@drivethru.vn` | GoLane Quận 7 |
+| Nhân viên trạm 1 (tiếp nhận đơn, thu tiền) | `staff1@drivethru.vn` | GoLane Quận 7 |
 | Nhân viên trạm 2 (giao món) | `delivery1@drivethru.vn` | GoLane Quận 7 |
 | Bếp | `kitchen1@drivethru.vn` | GoLane Quận 7 |
 | Khách hàng | `khachhang@drivethru.vn` | — |
@@ -183,14 +183,14 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 
 **Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
-2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)). Thử cho bếp bấm **Báo hết** một món: trạm 1 hiện banner vàng và đơn có món đó được đánh dấu "Bếp báo hết".
+2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Tiếp nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Tiếp nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)). Thử cho bếp bấm **Báo hết** một món: trạm 1 hiện banner vàng và đơn có món đó được đánh dấu "Bếp báo hết".
    Với đơn **đã trả tiền**: cho bếp bấm **Không làm được món** trên phiếu → trạm 1 có hộp **Đơn cần gọi khách** → bấm **Đã gọi · ghi lựa chọn của khách**, chọn đổi món / bỏ món / hủy đơn (hiện trước số tiền trạm 2 thu thêm hoặc trả lại).
-3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 5 phút trở xuống, đã gồm 2 phút đóng gói), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Đơn đang làm mà hết nguyên liệu: bấm **Không làm được món** (tích "món đã hết hẳn" để gửi luôn báo hết món); đơn chưa bấm được **Món đã xong** tới khi trạm 1 gọi khách xong và bếp bấm **Đã xem thay đổi**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
+3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và **đơn nhanh** (xanh: món làm thật từ 2 phút trở xuống, tức chỉ có đồ uống / kem, **không** cộng 2 phút đóng gói vì đó chỉ là phần dư khi hứa giờ với khách; bếp làm chen được kể cả khi đang làm đơn lâu), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Đơn đang làm mà hết nguyên liệu: bấm **Không làm được món** (tích "món đã hết hẳn" để gửi luôn báo hết món); đơn chưa bấm được **Món đã xong** tới khi trạm 1 gọi khách xong và bếp bấm **Đã xem thay đổi**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
 4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**. Đơn đã bị sửa vì hết món thì thẻ và hộp giao hiện **Thu thêm X** / **Trả lại X**; đơn bị hủy vì hết món nằm trong hộp **cần trả lại tiền**.
 5. **Đánh giá:** khi đơn `COMPLETED`, khách mở lại đơn sẽ thấy ô chấm sao. Đánh giá 1–2 sao bắt buộc ghi lý do.
 6. **Hủy đơn:** khách hủy được khi chưa thanh toán ở trạm 1 (không mất tiền). Đơn quá hạn giữ được tô đỏ ở trạm 1 kèm số điện thoại; nhân viên tự quyết định gọi khách hoặc bấm **Hủy đơn**. Đã thanh toán thì bếp làm ngay nên không hủy được.
-7. **Admin** (`/admin`): chỉ xem **số liệu tổng**, không thấy quá trình từng đơn (khách đặt → trạm 1 → bếp → trạm 2); các API đơn hàng trả `403` với admin. Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), **Đơn nhận trễ** (chỉ số tổng toàn chuỗi và bảng theo từng cửa hàng, không có danh sách đơn), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
-8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): chỉ thấy **chi nhánh của mình** nhưng xem được **từng đơn** (admin thì không): Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), **Đơn nhận trễ** (số đơn bếp bấm "Bắt đầu làm" chậm từ 10 phút sau khi khách trả tiền, tỉ lệ, thời gian chờ trung bình / lâu nhất, đơn đang chờ quá ngưỡng; mỗi đơn ghi đủ giờ vào bếp, giờ bếp nhận và ai nhận, giờ hẹn, giờ xong, giờ giao; chọn hôm nay / 7 ngày / 30 ngày và ngưỡng 5–20 phút), Cửa hàng (sửa tên, địa chỉ, giờ mở cửa; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
+7. **Admin** (`/admin`): chỉ xem **số liệu tổng**, không thấy quá trình từng đơn (khách đặt → trạm 1 → bếp → trạm 2); các API đơn hàng trả `403` với admin. Tổng quan (doanh thu, số đơn, đánh giá theo cửa hàng), **Đơn trễ** (nhận trễ và làm quá giờ hẹn: chỉ số tổng toàn chuỗi và bảng theo từng cửa hàng, không có danh sách đơn), Cửa hàng, Thực đơn, Báo hết món (xem / duyệt báo của mọi chi nhánh), Nhân viên (tạo tài khoản **nhân viên trạm 1**, **nhân viên trạm 2**, **bếp** hoặc **quản lý cửa hàng** gắn với chi nhánh), Mã giảm giá (**tạo, xóa**, bật tắt cho cả chuỗi, xem cửa hàng nào đã tắt mã), Đánh giá.
+8. **Quản lý cửa hàng** (`manager1`, vào `/admin`): chỉ thấy **chi nhánh của mình** nhưng xem được **từng đơn** (admin thì không): Tổng quan, Đơn hàng (bấm **Xem hành trình đơn** để thấy từng mốc từ lúc trạm 1 nhận tới lúc trạm 2 giao), **Đơn trễ**, gồm 2 phần: **nhận trễ** (số đơn bếp bấm "Bắt đầu làm" chậm từ 10 phút sau khi khách trả tiền, tỉ lệ, thời gian chờ trung bình / lâu nhất, đơn đang chờ quá ngưỡng; mỗi đơn ghi đủ giờ vào bếp, giờ bếp nhận và ai nhận, giờ hẹn, giờ xong, giờ giao) và **làm quá giờ hẹn** (bếp đã bắt đầu làm nhưng bấm "Món đã xong" muộn hơn giờ hẹn với khách; số đơn, tỉ lệ, số phút trễ, đơn đang làm đã quá hẹn); chọn hôm nay / 7 ngày / 30 ngày và ngưỡng 5–20 phút), Cửa hàng (sửa tên, địa chỉ, giờ mở cửa; không thêm hay đóng chi nhánh), **Báo hết món** (bếp báo thì tab hiện số đỏ, có banner và tiếng "ting"; bấm **Tắt món** hoặc **Vẫn còn**; báo chờ quá 5 phút tô đỏ), Nhân viên (tạo / khóa tài khoản trạm 1, trạm 2, bếp của chi nhánh mình), **Mã giảm giá** (chỉ bật / tắt mã ở cửa hàng mình), Đánh giá. Không sửa thực đơn chung, không tạo / xóa mã giảm giá, không tạo quản lý khác (việc của admin).
 
 ---
 
@@ -199,7 +199,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 Hệ thống dùng **ZaloPay sandbox** (API v2) với bộ key sandbox công khai (`app_id` 2554), không cần đăng ký tài khoản, không có tiền thật.
 
 **Luồng:**
-Khách chỉ trả ZaloPay **khi đã tới trạm 1** và nhân viên đã nhận đơn (đơn ở `AWAITING_PAYMENT`); đơn đang giữ chỗ chưa tạo được giao dịch.
+Khách chỉ trả ZaloPay **khi đã tới trạm 1** và nhân viên đã tiếp nhận đơn (đơn ở `AWAITING_PAYMENT`); đơn đang giữ chỗ chưa tạo được giao dịch.
 
 1. Trang đơn trên điện thoại khách gọi `POST /api/payments/zalopay/create` → payment-service gọi API `v2/create` của ZaloPay (ký HMAC-SHA256 bằng `key1`), nhận `order_url` → chuyển khách sang trang ZaloPay.
 2. Khách thanh toán trên trang ZaloPay: quét QR bằng app **Zalopay sandbox**, thẻ ATM nội địa hoặc thẻ quốc tế.
@@ -360,7 +360,7 @@ Không. Sau trạm 1 xe vào bãi chờ; chỉ khi bếp bấm "Món đã xong" 
 Giờ hẹn xong chỉ có khi bếp bấm "Bắt đầu làm": giờ bấm + thời gian làm đơn này (món lâu nhất + 2 phút đóng gói). Trước đó khách thấy "đang chờ bếp", vì bếp tự chọn đơn để làm nên đoán trước dễ hứa sai. Trang chủ không hiện số phút chờ, chỉ hiện số đơn đang chờ bếp để khách tự chọn cửa hàng vắng hơn.
 
 **Sao admin không xem được từng đơn?**
-Admin quản lý cả chuỗi nên chỉ cần số liệu tổng (doanh thu, số đơn, tỉ lệ nhận trễ theo cửa hàng). Theo dõi từng đơn là việc của quản lý cửa hàng; API đơn hàng trả `403` với `ADMIN`, nên admin cũng không gọi thẳng API để xem được.
+Admin quản lý cả chuỗi nên chỉ cần số liệu tổng (doanh thu, số đơn, tỉ lệ đơn trễ theo cửa hàng). Theo dõi từng đơn là việc của quản lý cửa hàng; API đơn hàng trả `403` với `ADMIN`, nên admin cũng không gọi thẳng API để xem được.
 
 **Bếp làm đơn theo thứ tự nào?**
 Đơn làm nhanh trước để giảm thời gian chờ trung bình; đơn đã chờ quá 10 phút được đẩy lên đầu để không bị chen mãi. Giờ hẹn xong của một đơn chỉ được đặt khi bếp bấm "Bắt đầu làm".

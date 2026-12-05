@@ -64,7 +64,7 @@ def create_zalopay_payment(
 
     if order["customer_id"] != user["id"]:
         raise HTTPException(status_code=403, detail="Không đủ quyền")
-    # Khách chỉ trả tiền khi đã tới trạm 1 và nhân viên đã nhận đơn (AWAITING_PAYMENT).
+    # Khách chỉ trả tiền khi đã tới trạm 1 và nhân viên đã tiếp nhận đơn (AWAITING_PAYMENT).
     # PENDING_PAYMENT: đơn cũ của cách làm trước (trả ngay khi đặt).
     if order["status"] == "HOLD":
         raise HTTPException(
@@ -241,7 +241,7 @@ def confirm_cash(
         raise HTTPException(status_code=403, detail="Đơn này thuộc cửa hàng khác")
     if order["status"] == "HOLD":
         raise HTTPException(
-            status_code=409, detail="Đơn chưa được nhận ở trạm 1, hãy bấm Nhận đơn trước"
+            status_code=409, detail="Đơn chưa được nhận ở trạm 1, hãy bấm Tiếp nhận đơn trước"
         )
     new_flow = order["status"] == "AWAITING_PAYMENT"
     if not new_flow and order["status"] not in LEGACY_CASH_STATUSES:

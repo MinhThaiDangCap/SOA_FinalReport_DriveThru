@@ -21,7 +21,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 const TABS = [
   { key: 'overview', label: 'Tổng quan' },
   { key: 'orders', label: 'Đơn hàng', managerOnly: true }, // admin chỉ xem số liệu tổng
-  { key: 'late', label: 'Đơn nhận trễ' },
+  { key: 'late', label: 'Đơn trễ' },
   { key: 'stations', label: 'Cửa hàng' },
   { key: 'menu', label: 'Thực đơn', adminOnly: true },
   { key: 'soldout', label: 'Báo hết món' },

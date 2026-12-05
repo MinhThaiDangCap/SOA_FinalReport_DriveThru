@@ -6,7 +6,7 @@ import StationOne from '../components/StationOne.jsx'
 import StationTwo from '../components/StationTwo.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 
-// Mỗi trạm một tài khoản riêng: trạm 1 (STAFF) nhận đơn, thu tiền; trạm 2 (DELIVERY) chỉ giao món
+// Mỗi trạm một tài khoản riêng: trạm 1 (STAFF) tiếp nhận đơn, thu tiền; trạm 2 (DELIVERY) chỉ giao món
 const TABS_BY_ROLE = {
   STAFF: [
     { key: 'station1', label: 'Trạm 1 · Xác nhận & thanh toán' },
