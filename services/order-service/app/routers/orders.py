@@ -18,7 +18,6 @@ from app import payment_client
 from app.coupons import apply_coupon
 from app.database import get_db
 from app.estimate import (
-    DEFAULT_KITCHEN_CAPACITY,
     KITCHEN_STATUSES,
     TYPICAL_ORDER_MINUTES,
     lock_station,
@@ -27,7 +26,7 @@ from app.estimate import (
     start_preparing,
     wait_minutes_for_new_order,
 )
-from app.menu_client import get_kitchen_capacities, get_menu_items
+from app.menu_client import get_menu_items
 from app.models import Order, OrderItem, OrderStatus, OrderStatusHistory
 from app.pickup import new_pickup_code, normalize_plate, vn_today
 from app.schemas import (
@@ -81,14 +80,10 @@ def get_order_or_404(db: Session, order_id: int, lock: bool = False) -> Order:
     return order
 
 
-def kitchen_capacity(station_id: int) -> int:
-    return get_kitchen_capacities().get(station_id, DEFAULT_KITCHEN_CAPACITY)
-
-
 def refresh_kitchen(db: Session, station_id: int) -> list[Order]:
     """Tính lại giờ dự kiến của cả hàng đợi bếp (gọi sau lock_station). Không commit."""
     db.flush()
-    return recompute_station(db, station_id, kitchen_capacity(station_id))
+    return recompute_station(db, station_id)
 
 
 def ensure_station(user: dict, order: Order) -> None:
@@ -390,15 +385,11 @@ def wait_times(db: Session = Depends(get_db)):
         .where(Order.status.in_(KITCHEN_STATUSES))
         .group_by(Order.station_id)
     ).all()
-    capacities = get_kitchen_capacities() if rows else {}
     return [
         StationWaitTime(
             station_id=station_id,
             queue_count=count,
-            estimated_minutes=wait_minutes_for_new_order(
-                db, station_id, capacities.get(station_id, DEFAULT_KITCHEN_CAPACITY)
-            )
-            + TYPICAL_ORDER_MINUTES,
+            estimated_minutes=wait_minutes_for_new_order(db, station_id) + TYPICAL_ORDER_MINUTES,
         )
         for station_id, count in rows
     ]

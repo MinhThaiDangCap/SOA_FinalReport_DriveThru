@@ -311,7 +311,7 @@ def test_seed_matches_order_service_mock_ids(client):
     }
 
 
-# ---------- Ước lượng thời gian: số phút làm món, số đơn bếp làm cùng lúc ----------
+# ---------- Ước lượng thời gian: số phút làm món ----------
 def test_prep_minutes_saved_and_validated(client, data):
     cat_id = data["items"][0]["category_id"]
     body = {"category_id": cat_id, "name": "Gà rán", "price": 60000, "prep_minutes": 7}
@@ -326,20 +326,14 @@ def test_prep_minutes_saved_and_validated(client, data):
     assert got.json()[0]["prep_minutes"] == 7
 
 
-def test_kitchen_capacity_and_internal_station_list(client, data):
+def test_station_has_no_kitchen_capacity(client, data):
+    """Đã bỏ "số đơn bếp làm cùng lúc": cửa hàng không còn trường này, gửi lên cũng bị bỏ qua."""
     sid = data["station"]["id"]
-    assert data["station"]["kitchen_capacity"] == 2  # mặc định
-
+    assert "kitchen_capacity" not in data["station"]
     body = {"name": "Quận 7", "address": "19 Nguyễn Hữu Thọ", "kitchen_capacity": 4}
     r = client.put(f"/api/menu/stations/{sid}", json=body, headers=ADMIN)
-    assert r.status_code == 200 and r.json()["kitchen_capacity"] == 4
-    assert client.put(f"/api/menu/stations/{sid}", json={**body, "kitchen_capacity": 0},
-                      headers=ADMIN).status_code == 422
-
-    listed = client.get("/internal/stations", headers=INTERNAL)
-    assert listed.status_code == 200
-    assert [(s["id"], s["kitchen_capacity"]) for s in listed.json()] == [(sid, 4)]
-    assert client.get("/internal/stations").status_code in (401, 403)  # thiếu key nội bộ
+    assert r.status_code == 200 and "kitchen_capacity" not in r.json()
+    assert client.get("/internal/stations", headers=INTERNAL).status_code in (404, 405)
 
 
 # ---------- Mod (MANAGER): quản lý một cửa hàng ----------
@@ -347,10 +341,10 @@ def test_manager_edits_only_own_station_and_cannot_close_it(client, data):
     sid = data["station"]["id"]
     mod = make_token("MANAGER", user_id=7, station_id=sid)
     body = {"name": "Quận 7 mới", "address": "Địa chỉ mới", "opening_hours": "07:00 - 22:00",
-            "kitchen_capacity": 4, "is_active": False}
+            "is_active": False}
     r = client.put(f"/api/menu/stations/{sid}", json=body, headers=mod)
     assert r.status_code == 200
-    assert r.json()["kitchen_capacity"] == 4 and r.json()["is_active"] is True  # không tự đóng cửa hàng
+    assert r.json()["opening_hours"] == "07:00 - 22:00" and r.json()["is_active"] is True  # không tự đóng cửa hàng
 
     other = client.post("/api/menu/stations", json={"name": "Thủ Đức", "address": "XLHN"}, headers=ADMIN).json()
     assert client.put(f"/api/menu/stations/{other['id']}", json=body, headers=mod).status_code == 403

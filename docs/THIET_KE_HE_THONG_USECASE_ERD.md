@@ -126,7 +126,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 |---|---|---|---|---|
 | **UC01** | Đăng nhập | Tất cả | `auth-service` | Mật khẩu băm `bcrypt`; cấp JWT (`sub`, `role`, `station_id`) và refresh token. Tài khoản bị khóa không đăng nhập được. |
 | **UC02** | Đăng ký tài khoản | Khách hàng | `auth-service` | Đăng ký công khai luôn là `CUSTOMER`. Tài khoản nhân viên do quản lý / quản trị viên tạo (UC28). |
-| **UC03** | Xem cửa hàng và thời gian chờ | Khách hàng | `menu-service`, `order-service`, `feedback-service` | Danh sách cửa hàng đang mở, giờ mở cửa, điểm đánh giá, số đơn đang chờ và **số phút chờ ước tính** (xếp các đơn đã thanh toán vào `kitchen_capacity` chỗ của bếp + một đơn điển hình). |
+| **UC03** | Xem cửa hàng và thời gian chờ | Khách hàng | `menu-service`, `order-service`, `feedback-service` | Danh sách cửa hàng đang mở, giờ mở cửa, điểm đánh giá, số đơn đang chờ và **số phút chờ ước tính** (giả sử bếp làm 2 đơn cùng lúc, xếp các đơn đã thanh toán vào chỗ rảnh sớm nhất + một đơn điển hình 7 phút). |
 | **UC04** | Xem thực đơn | Khách hàng | `menu-service` | Món theo danh mục, món đã tắt tại cửa hàng hiện "Hết món" và không chọn được. |
 | **UC05** | Đặt món trước | Khách hàng | `order-service`, `menu-service` | Nhập biển số, số điện thoại, chọn tới trong 15 / 30 / 45 phút. Giá, số phút làm và tình trạng món lấy từ `menu-service`. Đơn ở `HOLD`, nhận **mã nhận món**. Giữ đơn tới giờ hẹn + 10 phút. **Chưa thu tiền.** |
 | **UC06** | Áp dụng mã giảm giá | Khách hàng | `order-service` | Mã `PERCENT` / `FIXED` còn hạn, chưa bị tắt cho cả chuỗi hoặc tại cửa hàng đó; giảm không vượt tiền hàng. |
@@ -150,7 +150,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC24** | Xem báo cáo đơn nhận trễ | Quản lý cửa hàng, Quản trị viên | `order-service` | Đơn từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Quản lý: số liệu tổng + từng đơn (giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao). Quản trị viên: chỉ số liệu tổng toàn chuỗi và theo từng cửa hàng. |
 | **UC25** | Xem thống kê | Quản lý cửa hàng, Quản trị viên | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá theo cửa hàng. |
 | **UC26** | Xem đánh giá | Nhân viên trạm 1, Quản lý cửa hàng, Quản trị viên | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) theo cửa hàng. |
-| **UC27** | Quản lý cửa hàng | Quản lý cửa hàng, Quản trị viên | `menu-service` | Quản lý: sửa giờ mở cửa, `kitchen_capacity` của cửa hàng mình. Quản trị viên: thêm, sửa, cho ngừng hoạt động cửa hàng. |
+| **UC27** | Quản lý cửa hàng | Quản lý cửa hàng, Quản trị viên | `menu-service` | Quản lý: sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình (không mở / đóng cửa hàng). Quản trị viên: thêm, sửa, cho ngừng hoạt động mọi cửa hàng. |
 | **UC28** | Quản lý tài khoản nhân viên | Quản lý cửa hàng, Quản trị viên | `auth-service` | Tạo, khóa / mở khóa tài khoản. Quản lý: nhân viên trạm 1, trạm 2, bếp của cửa hàng mình. Quản trị viên: thêm cả quản lý cửa hàng, ở mọi cửa hàng. |
 | **UC29** | Bật / tắt mã giảm giá tại cửa hàng | Quản lý cửa hàng, Quản trị viên | `order-service` | Ghi / xóa dòng `coupon_station_off`; mã tắt tại cửa hàng thì khách đặt ở đó không dùng được. |
 | **UC30** | Quản lý thực đơn | Quản trị viên | `menu-service` | Danh mục; món (tên, mô tả, giá, ảnh, số phút làm `prep_minutes`, ngừng bán). Áp dụng cho cả chuỗi. |
@@ -232,7 +232,6 @@ Hệ thống áp dụng mẫu **Database-per-Service**: 5 database độc lập 
 | `address` | `VARCHAR(255)` | `NOT NULL` | Địa chỉ |
 | `opening_hours` | `VARCHAR(50)` | `NULL` | Giờ mở cửa (vd: `06:00 - 23:00` hoặc `24/7`) |
 | `is_active` | `BOOLEAN` | `DEFAULT TRUE` | Đang hoạt động / Ngừng hoạt động |
-| `kitchen_capacity` | `INTEGER` | `DEFAULT 2, NOT NULL` | Số đơn bếp làm được cùng lúc (1–20), dùng để ước lượng thời gian chờ |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm tạo |
 
 **Bảng `categories`**
@@ -433,7 +432,6 @@ Sơ đồ dưới đây thể hiện đầy đủ kiến trúc **GoLane Drive-Th
 | STT | Service gọi | Service nhận | Endpoint nội bộ (`X-Internal-Key`) | Mục đích nghiệp vụ |
 | :---: | :--- | :--- | :--- | :--- |
 | **1** | `order-service` | `menu-service` | `GET /internal/items?station_id=&ids=` | Lấy tên, giá gốc, số phút làm và kiểm tra món còn bán tại cửa hàng. |
-| **1b** | `order-service` | `menu-service` | `GET /internal/stations` | Lấy số đơn bếp làm cùng lúc của từng cửa hàng để ước lượng thời gian chờ (lỗi thì dùng mặc định 2, không chặn đặt đơn). |
 | **2** | `payment-service` | `order-service` | `GET /internal/orders/{id}` & `POST .../payment-confirmed` | Lấy số tiền cần thu; khi đã thu tiền mặt ở trạm 1 hoặc ZaloPay báo thành công thì chuyển đơn `AWAITING_PAYMENT → CONFIRMED` (vào bếp, kèm cách trả thật sự). |
 | **3** | `order-service` | `payment-service` | `GET /internal/payments/order/{id}/paid?sync=true` | Trước khi hủy đơn đang chờ trả ZaloPay, payment-service hỏi lại ZaloPay các giao dịch đang chờ để không hủy nhầm đơn khách vừa trả xong. |
 | **4** | `feedback-service` | `order-service` | `GET /internal/orders/{id}` | Xác minh đơn hàng đã `COMPLETED` và đúng chủ sở hữu trước khi cho phép đánh giá. |

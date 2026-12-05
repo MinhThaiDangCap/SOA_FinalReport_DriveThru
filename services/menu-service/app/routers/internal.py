@@ -54,12 +54,6 @@ def get_items_for_order(
     ]
 
 
-@router.get("/stations", response_model=list[StationOut])
-def list_stations_internal(db: Session = Depends(get_db)):
-    """order-service lấy số đơn bếp làm cùng lúc của mọi cửa hàng (ước lượng thời gian chờ)."""
-    return db.scalars(select(Station).order_by(Station.id)).all()
-
-
 @router.get("/stations/{station_id}", response_model=StationOut)
 def get_station_internal(station_id: int, db: Session = Depends(get_db)):
     """Cho service khác kiểm tra cửa hàng có tồn tại không."""
