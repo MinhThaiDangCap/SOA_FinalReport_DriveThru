@@ -88,6 +88,11 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
         <span className="pickup-chip">Mã {order.pickup_code}</span>
         <LicensePlate value={order.license_plate} size="md" />
       </div>
+      {awaiting && (
+        <div className="ticket-flag">
+          <Icon name="car" size={18} /> Xe đang ở quầy · chờ thanh toán
+        </div>
+      )}
       {order.is_overdue && (
         <div className="ticket-flag flag-overdue">
           <Icon name="clock" size={18} />
@@ -487,10 +492,11 @@ function hasSoldOut(order, soldOut) {
   return order.items.some((i) => soldOut[i.menu_item_id])
 }
 
-// Tab lọc đơn ở trạm 1: đông xe thì chỉ xem đúng nhóm cần làm
+// Tab lọc đơn đặt trước ở trạm 1. Xe đang ở quầy (đã tiếp nhận, chờ trả tiền) mỗi lúc chỉ có
+// một nên không cần tab riêng: đơn đó luôn đứng đầu ở mọi tab.
+const atCounter = (o) => o.status === 'AWAITING_PAYMENT'
 const VIEWS = [
   { key: 'all', label: 'Tất cả', match: () => true },
-  { key: 'counter', label: 'Khách đang ở quầy', match: (o) => o.status === 'AWAITING_PAYMENT' },
   { key: 'coming', label: 'Chờ khách tới', match: (o) => o.status === 'HOLD' && !o.is_overdue },
   { key: 'overdue', label: 'Quá giờ hẹn tới', match: (o) => o.status === 'HOLD' && o.is_overdue },
   { key: 'soldout', label: 'Có món hết', match: (o, soldOut) => hasSoldOut(o, soldOut) },
@@ -613,8 +619,11 @@ export default function StationOne() {
   const others = results ? results.filter((o) => !['HOLD', 'AWAITING_PAYMENT'].includes(o.status)) : []
   // Đang tìm theo mã / biển số thì hiện hết kết quả, không lọc theo tab
   const current = (!results && VIEWS.find((v) => v.key === view)) || VIEWS[0]
-  const shown = atStation.filter((o) => current.match(o, soldOut))
-  const countOf = (v) => atStation.filter((o) => v.match(o, soldOut)).length
+  const shown = [
+    ...atStation.filter(atCounter),
+    ...atStation.filter((o) => !atCounter(o) && current.match(o, soldOut)),
+  ]
+  const countOf = (v) => atStation.filter((o) => !atCounter(o) && v.match(o, soldOut)).length
 
   function pickView(key) {
     setView(key)
@@ -662,7 +671,7 @@ export default function StationOne() {
         <div className="station-filter station1-views" role="tablist" aria-label="Lọc đơn trạm 1">
           {VIEWS.map((v) => {
             const count = countOf(v)
-            const alert = count > 0 && (v.key === 'overdue' || v.key === 'soldout' || v.key === 'counter')
+            const alert = count > 0 && (v.key === 'overdue' || v.key === 'soldout')
             return (
               <button
                 key={v.key}

@@ -425,11 +425,6 @@
 }
 
 /* Tab lọc đơn trạm 1: tab có việc gấp được tô màu khi chưa chọn */
-.station-chip.chip-counter:not(.on) {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand-dark);
-}
 .station-chip.chip-overdue:not(.on) {
   border-color: #f87171;
   background: #fef2f2;
