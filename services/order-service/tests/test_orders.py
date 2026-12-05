@@ -119,7 +119,7 @@ def test_customer_cannot_see_other_customers_order(client):
     assert client.get(f"/api/orders/{oid}", headers=auth(11, "CUSTOMER")).status_code == 403
 
 
-# ---------- Trạm 1: tìm đơn, nhận đơn, sửa biển số ----------
+# ---------- Trạm 1: tìm đơn, xác nhận đơn, sửa biển số ----------
 def test_station1_lookup_by_code_or_plate(client):
     o = place(client)
     by_code = client.get("/api/orders/station/lookup", params={"q": o["pickup_code"]}, headers=STAFF1)
@@ -152,7 +152,7 @@ def test_check_in_cash_then_paid_goes_to_kitchen(client):
 def test_check_in_rules(client):
     oid = place(client)["id"]
     assert check_in(client, oid, headers=auth(21, "STAFF", 2)).status_code == 403   # chi nhánh khác
-    assert check_in(client, oid, headers=KITCHEN1).status_code == 403               # bếp không nhận đơn
+    assert check_in(client, oid, headers=KITCHEN1).status_code == 403               # bếp không xác nhận đơn
     assert check_in(client, oid, headers=CUSTOMER).status_code == 403
     assert check_in(client, oid, "ZALOPAY").status_code == 200
     r = check_in(client, oid, "CASH")                        # ZaloPay lỗi, đổi sang tiền mặt
@@ -271,7 +271,7 @@ def test_kitchen_and_station2_roles(client):
     assert set_status(client, oid, "PREPARING", KITCHEN1).status_code == 200
     assert set_status(client, oid, "READY", KITCHEN1).status_code == 200
 
-    # Trạm 1 và trạm 2 là 2 tài khoản khác nhau: trạm 1 không giao món, trạm 2 không nhận đơn
+    # Trạm 1 và trạm 2 là 2 tài khoản khác nhau: trạm 1 không giao món, trạm 2 không xác nhận đơn
     assert client.get("/api/orders/station/ready", headers=STAFF1).status_code == 403
     assert set_status(client, oid, "COMPLETED", STAFF1).status_code == 403
     assert client.get("/api/orders/station/holds", headers=DELIVERY1).status_code == 403

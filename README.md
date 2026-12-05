@@ -43,12 +43,12 @@ Toàn bộ sơ đồ thiết kế (use case, ERD, database, kiến trúc, máy t
 - JWT do `auth-service` phát, các service khác tự kiểm tra bằng cùng `JWT_SECRET`.
 - Giá tiền luôn tính ở server, không tin giá client gửi lên.
 
-**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
+**Vai trò:** khách hàng (`CUSTOMER`), nhân viên trạm 1 (`STAFF`: xác nhận đơn, thu tiền), nhân viên trạm 2 (`DELIVERY`: giao món), bếp (`KITCHEN`), quản lý cửa hàng (`MANAGER`, mod: quản trị **một** chi nhánh), quản trị (`ADMIN`: quản lý **mọi** chi nhánh nhưng **chỉ xem số liệu tổng**, không xem / thao tác từng đơn). Nhân viên, bếp và quản lý cửa hàng gắn với một chi nhánh, chỉ thao tác được đơn của chi nhánh đó.
 
 **Trạng thái đơn hàng:**
 ```
 HOLD ──▶ AWAITING_PAYMENT ──▶ CONFIRMED ──▶ PREPARING ──▶ READY ──▶ COMPLETED
- │        (trạm 1 nhận đơn)   (đã trả tiền,   (bếp làm)   (mời ra    (trạm 2
+ │        (trạm 1 xác nhận đơn)   (đã trả tiền,   (bếp làm)   (mời ra    (trạm 2
  │              │               vào bếp)                    trạm 2)    giao)
  └──────────────┴──▶ CANCELLED   (chỉ đơn chưa trả tiền: khách tự hủy hoặc trạm 1 hủy)
 ```
@@ -149,7 +149,7 @@ Các container phải ở trạng thái `Up`, riêng `drivethru_postgres` là `U
 ```bash
 python scripts/smoke_test.py
 ```
-Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn → bếp báo không làm được món, trạm 1 gọi khách đổi món / hủy đơn, trạm 2 thu / trả chênh lệch. Cuối cùng in `ĐẠT: 126 bước kiểm tra đều đúng.`
+Script đi hết một vòng: đăng nhập 6 vai trò → đặt trước, nhận mã → trạm 1 thu tiền mặt → bếp làm món → trạm 2 giao → đánh giá → trạm 1 xác nhận đơn trả ZaloPay → kiểm tra phân quyền và gateway → quản lý cửa hàng chỉ thấy chi nhánh mình, trạm 1 thấy ngay báo hết món của bếp, mod duyệt báo, bật tắt mã giảm giá ở cửa hàng mình → admin chỉ xem số liệu tổng, bị chặn khi xem từng đơn → bếp báo không làm được món, trạm 1 gọi khách đổi món / hủy đơn, trạm 2 thu / trả chênh lệch. Cuối cùng in `ĐẠT: 126 bước kiểm tra đều đúng.`
 
 **Kiểm tra mỗi service chỉ vào được database của mình:**
 ```bash
@@ -174,7 +174,7 @@ bash scripts/check-db-isolation.sh
 |---|---|---|
 | Quản lý cửa hàng (mod) | `manager1@drivethru.vn` | GoLane Quận 7 |
 | Admin | `admin@drivethru.vn` | Toàn hệ thống |
-| Nhân viên trạm 1 (nhận đơn, thu tiền) | `staff1@drivethru.vn` | GoLane Quận 7 |
+| Nhân viên trạm 1 (xác nhận đơn, thu tiền) | `staff1@drivethru.vn` | GoLane Quận 7 |
 | Nhân viên trạm 2 (giao món) | `delivery1@drivethru.vn` | GoLane Quận 7 |
 | Bếp | `kitchen1@drivethru.vn` | GoLane Quận 7 |
 | Khách hàng | `khachhang@drivethru.vn` | — |
@@ -183,7 +183,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 
 **Kịch bản nên thử** (mở 6 cửa sổ: khách trên điện thoại, trạm 1, bếp, trạm 2, quản lý cửa hàng, admin):
 1. **Khách đặt trước:** chọn cửa hàng → thêm món → nhập biển số, số điện thoại, chọn giờ tới → **Đặt trước và lấy mã**. Trang đơn hiện mã 4 số, giờ hẹn và hạn giữ đơn.
-2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)). Thử cho bếp bấm **Báo hết** một món: trạm 1 hiện banner vàng và đơn có món đó được đánh dấu "Bếp báo hết".
+2. **Trạm 1** (`staff1`): gõ mã khách đọc (hoặc biển số) → đối chiếu biển số → **Xác nhận đơn · Tiền mặt** rồi **Thu … · đưa vào bếp** (có ô tính tiền thối). Hoặc **Xác nhận đơn · ZaloPay**: trang đơn trên điện thoại khách hiện nút thanh toán, trả xong đơn tự vào bếp (xem [mục 5](#5-thanh-toán-zalopay)). Thử cho bếp bấm **Báo hết** một món: trạm 1 hiện banner vàng và đơn có món đó được đánh dấu "Bếp báo hết".
    Với đơn **đã trả tiền**: cho bếp bấm **Không làm được món** trên phiếu → trạm 1 có hộp **Đơn cần gọi khách** → bấm **Đã gọi · ghi lựa chọn của khách**, chọn đổi món / bỏ món / hủy đơn (hiện trước số tiền trạm 2 thu thêm hoặc trả lại).
 3. **Bếp** (`kitchen1`): hàng đợi xếp đơn nhanh trước, đơn chờ quá 10 phút lên đầu. Khung **Gợi ý** trên cùng liệt kê đơn **chờ quá lâu** (đỏ) và đơn **làm nhanh nhất** (xanh, từ 5 phút trở xuống, đã gồm 2 phút đóng gói), bấm vào để nhảy tới thẻ đơn; đây chỉ là gợi ý, bếp vẫn tự chọn đơn để làm. **In phiếu** (chọn "Lưu dưới dạng PDF" nếu không có máy in) → **Bắt đầu làm** → dán phiếu → **Món đã xong**. Đơn đang làm mà hết nguyên liệu: bấm **Không làm được món** (tích "món đã hết hẳn" để gửi luôn báo hết món); đơn chưa bấm được **Món đã xong** tới khi trạm 1 gọi khách xong và bếp bấm **Đã xem thay đổi**. Tab *Báo hết món*: bấm **Báo hết** để gửi báo cho quản lý cửa hàng (bếp không tự tắt món); món chỉ hiện "Hết món" với khách khi quản lý duyệt.
 4. **Trạm 2** (`delivery1`, tài khoản riêng, dùng tốt trên điện thoại): trang khách đổi sang "Mời ra trạm 2". Gõ mã khách đọc hoặc chạm thẻ → đối chiếu biển số → **Đã giao**. Đơn đã bị sửa vì hết món thì thẻ và hộp giao hiện **Thu thêm X** / **Trả lại X**; đơn bị hủy vì hết món nằm trong hộp **cần trả lại tiền**.
@@ -199,7 +199,7 @@ Bản demo chỉ có **1 chi nhánh (GoLane Quận 7)** cho dễ test; hệ th�
 Hệ thống dùng **ZaloPay sandbox** (API v2) với bộ key sandbox công khai (`app_id` 2554), không cần đăng ký tài khoản, không có tiền thật.
 
 **Luồng:**
-Khách chỉ trả ZaloPay **khi đã tới trạm 1** và nhân viên đã nhận đơn (đơn ở `AWAITING_PAYMENT`); đơn đang giữ chỗ chưa tạo được giao dịch.
+Khách chỉ trả ZaloPay **khi đã tới trạm 1** và nhân viên đã xác nhận đơn (đơn ở `AWAITING_PAYMENT`); đơn đang giữ chỗ chưa tạo được giao dịch.
 
 1. Trang đơn trên điện thoại khách gọi `POST /api/payments/zalopay/create` → payment-service gọi API `v2/create` của ZaloPay (ký HMAC-SHA256 bằng `key1`), nhận `order_url` → chuyển khách sang trang ZaloPay.
 2. Khách thanh toán trên trang ZaloPay: quét QR bằng app **Zalopay sandbox**, thẻ ATM nội địa hoặc thẻ quốc tế.

@@ -120,7 +120,7 @@ export default function StaffTab({ stations, isManager = false }) {
             <label className="field">
               Vai trò
               <select value={form.role} onChange={set('role')}>
-                <option value="STAFF">Nhân viên trạm 1 (nhận đơn, thu tiền)</option>
+                <option value="STAFF">Nhân viên trạm 1 (xác nhận đơn, thu tiền)</option>
                 <option value="DELIVERY">Nhân viên trạm 2 (giao món)</option>
                 <option value="KITCHEN">Bếp</option>
                 {!isManager && <option value="MANAGER">Quản lý cửa hàng (mod)</option>}

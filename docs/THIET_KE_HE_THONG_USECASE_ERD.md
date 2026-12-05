@@ -17,11 +17,11 @@ Toàn bộ tài liệu, giao diện và sơ đồ dùng đúng các từ dưới
 | Thuật ngữ | Nghĩa | Không dùng |
 |---|---|---|
 | **Cửa hàng** | Một điểm bán drive-thru (`stations` trong database) | chi nhánh, trạm (khi nói về cả cửa hàng) |
-| **Trạm 1** | Cửa sổ thứ nhất: nhận đơn và thanh toán | quầy, check-in point |
+| **Trạm 1** | Cửa sổ thứ nhất: xác nhận đơn và thanh toán | quầy, check-in point |
 | **Trạm 2** | Cửa sổ thứ hai: giao món | quầy giao |
 | **Mã nhận món** | Mã 4 số của đơn, không trùng trong ngày tại một cửa hàng | mã đơn, pickup code |
 | **Đặt món trước** | Khách tạo đơn trên web, đơn ở trạng thái `HOLD`, chưa trả tiền | đặt hàng, giữ chỗ |
-| **Nhận đơn** | Trạm 1 xác nhận khách đã tới, biển số khớp (`HOLD → AWAITING_PAYMENT`) | xác nhận đơn, check-in |
+| **Xác nhận đơn** | Trạm 1 xác nhận khách đã tới, biển số khớp (`HOLD → AWAITING_PAYMENT`) | nhận đơn, check-in |
 | **Thanh toán** | Trả tiền mặt ở trạm 1 hoặc ZaloPay; xong thì đơn **vào bếp** (`CONFIRMED`) | |
 | **Làm món** | Bếp bấm **Bắt đầu làm** (`PREPARING`) rồi **Món đã xong** (`READY`) | chế biến món |
 | **Giao món** | Trạm 2 đưa món cho khách (`COMPLETED`) | trả đơn |
@@ -40,7 +40,7 @@ Toàn bộ tài liệu, giao diện và sơ đồ dùng đúng các từ dưới
 | Tác nhân | Vai trò (`role`) | Gắn với cửa hàng | Chức năng chính |
 |---|---|---|---|
 | **Khách hàng** | `CUSTOMER` | Không | Đặt món trước, áp dụng mã giảm giá, theo dõi đơn, thanh toán ZaloPay, hủy đơn chưa thanh toán, đánh giá |
-| **Nhân viên trạm 1** | `STAFF` | Có | Tìm đơn, nhận đơn, thu tiền mặt, sửa biển số, hủy đơn chưa thanh toán, xem món đang hết, xem đánh giá |
+| **Nhân viên trạm 1** | `STAFF` | Có | Tìm đơn, xác nhận đơn, thu tiền mặt, sửa biển số, hủy đơn chưa thanh toán, xem món đang hết, xem đánh giá |
 | **Bếp** | `KITCHEN` | Có | Xem hàng đợi bếp, làm món, in phiếu, báo hết món |
 | **Nhân viên trạm 2** | `DELIVERY` | Có | Giao món |
 | **Quản lý cửa hàng** | `MANAGER` | Có | Mọi việc vận hành của cửa hàng mình (làm thay được trạm 1, bếp, trạm 2), duyệt báo hết món, bật / tắt món, theo dõi hành trình đơn, báo cáo đơn nhận trễ, thống kê, đánh giá, sửa thông tin cửa hàng, quản lý tài khoản nhân viên, bật / tắt mã giảm giá tại cửa hàng |
@@ -84,7 +84,7 @@ Quản trị viên có **bộ use case riêng** (UC30, UC31, UC35 – UC40), kh�
 
 ![So sánh quản lý cửa hàng và quản trị viên](diagrams/png/15_so_sanh_quan_ly_va_quan_tri.png)
 
-Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia use case; đường đứt có mũi tên là quan hệ giữa các use case. Tên use case là **mục tiêu của người dùng**, bắt đầu bằng động từ, dùng đúng thuật ngữ ở mục 1.1. `«include»` là bước luôn có (nhận đơn luôn phải tìm đơn; làm món luôn kèm in phiếu; đặt món luôn chọn món từ thực đơn; duyệt "Tắt món" luôn tắt món). `«extend»` chỉ xảy ra khi có điều kiện (khách nhập mã giảm giá; khách trả tiền mặt).
+Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia use case; đường đứt có mũi tên là quan hệ giữa các use case. Tên use case là **mục tiêu của người dùng**, bắt đầu bằng động từ, dùng đúng thuật ngữ ở mục 1.1. `«include»` là bước luôn có (xác nhận đơn luôn phải tìm đơn; làm món luôn kèm in phiếu; đặt món luôn chọn món từ thực đơn; duyệt "Tắt món" luôn tắt món). `«extend»` chỉ xảy ra khi có điều kiện (khách nhập mã giảm giá; khách trả tiền mặt).
 ### 1.8. Bảng phân quyền: tác nhân × use case
 
 ✔ = được làm; **CH** = chỉ trong cửa hàng của mình; **Tổng** = chỉ số liệu tổng, không xem từng đơn.
@@ -102,7 +102,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC09 Thanh toán ZaloPay | ✔ | | | | | |
 | UC10 Đánh giá đơn hàng | ✔ | | | | | |
 | UC11 Tìm đơn theo mã nhận món hoặc biển số | | CH | | | CH | |
-| UC12 Nhận đơn | | CH | | | CH | |
+| UC12 Xác nhận đơn | | CH | | | CH | |
 | UC13 Thu tiền mặt | | CH | | | CH | |
 | UC14 Sửa biển số xe | | CH | | | CH | |
 | UC15 Xem món đang hết | | CH | | | | |
@@ -144,10 +144,10 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC06** | Áp dụng mã giảm giá | Khách hàng | `order-service` | Mã `PERCENT` / `FIXED` còn hạn, chưa bị tắt cho cả chuỗi hoặc tại cửa hàng đó; giảm không vượt tiền hàng. |
 | **UC07** | Theo dõi đơn hàng | Khách hàng | `order-service` | Trang đơn hiện mã nhận món, hạn giữ đơn, trạng thái; **giờ hẹn xong** khi bếp bắt đầu làm; báo "Mời ra trạm 2" khi món đã xong. Cửa hàng hết món giữa chừng thì báo "trạm 1 sẽ gọi bạn", sửa xong thì hiện món đã đổi và tiền trạm 2 sẽ thu thêm / trả lại. Danh sách các đơn của tôi. |
 | **UC08** | Hủy đơn chưa thanh toán | Khách hàng, Nhân viên trạm 1, Quản lý cửa hàng | `order-service`, `payment-service` | Chỉ đơn `HOLD`, `AWAITING_PAYMENT`. Đơn quá hạn giữ được tô đỏ kèm số điện thoại, trạm 1 tự quyết định hủy; **hệ thống không tự hủy**. Đang trả ZaloPay thì hỏi lại ZaloPay trước khi hủy. Đơn chưa trả tiền nên không phải hoàn tiền. Đơn **đã** thanh toán không hủy bằng UC08, chỉ bị hủy khi cửa hàng hết món và khách chọn hủy (UC33). |
-| **UC09** | Thanh toán ZaloPay | Khách hàng, ZaloPay Sandbox | `payment-service`, `order-service` | Chỉ khi trạm 1 đã nhận đơn (`AWAITING_PAYMENT`). Ký `key1`, callback kiểm `key2` + số tiền, tự tra cứu khi callback chưa tới; thành công thì đơn **vào bếp** (`CONFIRMED`). |
+| **UC09** | Thanh toán ZaloPay | Khách hàng, ZaloPay Sandbox | `payment-service`, `order-service` | Chỉ khi trạm 1 đã xác nhận đơn (`AWAITING_PAYMENT`). Ký `key1`, callback kiểm `key2` + số tiền, tự tra cứu khi callback chưa tới; thành công thì đơn **vào bếp** (`CONFIRMED`). |
 | **UC10** | Đánh giá đơn hàng | Khách hàng | `feedback-service`, `order-service` | Chỉ đơn `COMPLETED` của mình, mỗi đơn 1 lần; 1–2 sao bắt buộc ghi lý do. |
 | **UC11** | Tìm đơn theo mã nhận món hoặc biển số | Nhân viên trạm 1, Quản lý cửa hàng | `order-service` | Khách đọc mã nhận món; tìm được cả theo biển số. Chỉ đơn của cửa hàng mình. |
-| **UC12** | Nhận đơn | Nhân viên trạm 1, Quản lý cửa hàng | `order-service` | Đối chiếu biển số qua camera, chọn cách thanh toán (tiền mặt / ZaloPay, đổi được khi chưa trả). `HOLD → AWAITING_PAYMENT`. |
+| **UC12** | Xác nhận đơn | Nhân viên trạm 1, Quản lý cửa hàng | `order-service` | Đối chiếu biển số qua camera, chọn cách thanh toán (tiền mặt / ZaloPay, đổi được khi chưa trả). `HOLD → AWAITING_PAYMENT`. |
 | **UC13** | Thu tiền mặt | Nhân viên trạm 1, Quản lý cửa hàng | `payment-service`, `order-service` | Có ô tính tiền thối. Ghi giao dịch `CASH` rồi báo `order-service` `AWAITING_PAYMENT → CONFIRMED` (vào bếp). Bấm lại vẫn an toàn. |
 | **UC14** | Sửa biển số xe | Nhân viên trạm 1, Quản lý cửa hàng | `order-service` | Biển số không khớp: xác minh tên / số điện thoại rồi sửa; ghi lịch sử người sửa. Chỉ khi đơn chưa thanh toán. (API cho khách tự sửa khi đơn còn `HOLD`, giao diện khách chưa có nút.) |
 | **UC15** | Xem món đang hết | Nhân viên trạm 1 | `menu-service` | Khung **Món đang hết**: món bếp vừa báo (chờ quản lý xác nhận) và món đã tắt; có tiếng báo; đơn đang chờ có món đó được tô vàng để mời khách đổi món trước khi thu tiền. Chỉ xem, không duyệt. |
@@ -158,7 +158,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC20** | Giao món | Nhân viên trạm 2, Quản lý cửa hàng | `order-service` | Danh sách đơn đã xong; khách đọc mã nhận món, đối chiếu biển số, `READY → COMPLETED`. Đơn đã bị sửa thì thu / trả tiền chênh lệch trước (UC34). |
 | **UC21** | Duyệt báo hết món của bếp | Quản lý cửa hàng | `menu-service` | Chỉ báo của cửa hàng mình. Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
 | **UC22** | Bật / tắt món tại cửa hàng mình | Quản lý cửa hàng | `menu-service` | Đổi `station_item_availability.is_available` của cửa hàng mình. Tắt món thì các báo hết món đang chờ của món đó tự được duyệt. Bếp không có quyền này. |
-| **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt món trước → nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
+| **UC23** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt món trước → xác nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
 | **UC24** | Xem đơn bếp nhận trễ (kèm từng đơn) | Quản lý cửa hàng | `order-service` | Đơn từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Số liệu tổng **và từng đơn** của cửa hàng mình: giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao. |
 | **UC25** | Xem doanh thu, số đơn của cửa hàng mình | Quản lý cửa hàng | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá của cửa hàng mình. |
 | **UC26** | Xem đánh giá của cửa hàng mình | Nhân viên trạm 1, Quản lý cửa hàng | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) của cửa hàng mình. |
@@ -313,7 +313,7 @@ Hệ thống áp dụng mẫu **Database-per-Service**: 5 database độc lập 
 | `contact_phone` | `VARCHAR(15)` | `NULL` | Số điện thoại khách, trạm 1 dùng khi cần gọi |
 | `expected_arrival_at` | `TIMESTAMPTZ` | `NULL` | Giờ khách hẹn tới trạm 1 (15/30/45 phút sau khi đặt) |
 | `hold_expires_at` | `TIMESTAMPTZ` | `NULL` | Hạn giữ đơn = giờ hẹn + 10 phút; quá hạn thì trạm 1 được hủy |
-| `checked_in_at` | `TIMESTAMPTZ` | `NULL` | Lúc trạm 1 nhận đơn (`HOLD → AWAITING_PAYMENT`) |
+| `checked_in_at` | `TIMESTAMPTZ` | `NULL` | Lúc trạm 1 xác nhận đơn (`HOLD → AWAITING_PAYMENT`) |
 | `confirmed_at` | `TIMESTAMPTZ` | `NULL` | Lúc khách trả tiền xong, đơn vào bếp (dùng để xếp hàng đợi) |
 | `subtotal` | `INTEGER` | `DEFAULT 0` | Tạm tính (VND) |
 | `discount_amount` | `INTEGER` | `DEFAULT 0` | Số tiền giảm giá (VND) |
@@ -366,7 +366,7 @@ Hệ thống áp dụng mẫu **Database-per-Service**: 5 database độc lập 
 | `from_status` | `VARCHAR(20)` | `NULL` | Trạng thái cũ |
 | `to_status` | `VARCHAR(20)` | `NOT NULL` | Trạng thái mới |
 | `changed_by` | `INTEGER` | `NULL` | Tham chiếu logic `auth_db.users.id` (`NULL` nếu hệ thống tự đổi) |
-| `note` | `VARCHAR(200)` | `NULL` | Ghi chú (vd: "Trạm 1 nhận đơn, khách trả tiền mặt", "Sửa biển số ...") |
+| `note` | `VARCHAR(200)` | `NULL` | Ghi chú (vd: "Trạm 1 xác nhận đơn, khách trả tiền mặt", "Sửa biển số ...") |
 | `changed_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm chuyển trạng thái |
 
 **Bảng `coupons`**

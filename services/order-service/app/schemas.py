@@ -33,7 +33,7 @@ class OrderCreate(BaseModel):
 
 
 class CheckIn(BaseModel):
-    """Trạm 1 nhận đơn: khách chọn trả tiền mặt hay ZaloPay ngay tại trạm.
+    """Trạm 1 xác nhận đơn: khách chọn trả tiền mặt hay ZaloPay ngay tại trạm.
 
     Gọi lại khi đơn đang chờ thanh toán để đổi cách trả (ví dụ ZaloPay lỗi, trả tiền mặt).
     """
@@ -106,7 +106,7 @@ class OrderOut(BaseModel):
     expected_arrival_at: datetime | None = None  # giờ khách hẹn tới trạm 1
     hold_expires_at: datetime | None = None      # quá giờ này nhân viên được hủy đơn treo
     is_overdue: bool = False
-    checked_in_at: datetime | None = None        # trạm 1 nhận đơn
+    checked_in_at: datetime | None = None        # trạm 1 xác nhận đơn
     confirmed_at: datetime | None = None         # đã trả tiền, vào bếp
     arrived_at: datetime | None = None           # cách làm cũ, đơn mới không dùng
     prep_minutes: int = 0               # số phút bếp cần để làm cả đơn

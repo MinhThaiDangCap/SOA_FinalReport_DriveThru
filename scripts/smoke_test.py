@@ -8,7 +8,7 @@ Chạy sau khi `docker compose up -d --build` (chỉ cần Python 3, không cầ
 Script đi hết một vòng nghiệp vụ như người dùng thật và dừng ở bước đầu tiên bị sai:
 đăng nhập 6 vai trò -> xem menu -> đặt trước, nhận mã -> trạm 1 đọc mã, thu tiền mặt
 -> bếp làm món (đơn nhanh trước) -> trạm 2 giao món -> khách đánh giá
--> trạm 1 nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal)
+-> trạm 1 xác nhận đơn trả ZaloPay, tạo giao dịch -> kiểm tra bảo mật (token, phân quyền, /internal)
 -> quản lý cửa hàng: duyệt báo hết món của bếp, bật tắt mã giảm giá ở cửa hàng mình.
 Dữ liệu tạo ra là đơn và đánh giá thật trong database (tài khoản mẫu, cửa hàng 1).
 """
@@ -120,11 +120,11 @@ def main():
     print("\n4. Trạm 1: đọc mã, thu tiền mặt (order-service, payment-service)")
     found = expect(api, "Tìm đơn theo mã", "GET", f"/api/orders/station/lookup?q={code}", 200, token=staff)
     check("Tìm đúng đơn", [o["id"] for o in found] == [oid], found)
-    expect(api, "Bếp không nhận đơn ở trạm 1 -> 403", "POST", f"/api/orders/{oid}/check-in", 403,
+    expect(api, "Bếp không xác nhận đơn ở trạm 1 -> 403", "POST", f"/api/orders/{oid}/check-in", 403,
            token=kitchen, body={"payment_method": "CASH"})
-    expect(api, "Chưa nhận đơn thì chưa thu tiền", "POST", "/api/payments/cash/confirm", 409,
+    expect(api, "Chưa xác nhận đơn thì chưa thu tiền", "POST", "/api/payments/cash/confirm", 409,
            token=staff, body={"order_id": oid})
-    expect(api, "Nhận đơn, khách trả tiền mặt", "POST", f"/api/orders/{oid}/check-in", 200,
+    expect(api, "Xác nhận đơn, khách trả tiền mặt", "POST", f"/api/orders/{oid}/check-in", 200,
            token=staff, body={"payment_method": "CASH"})
     expect(api, "Đã thu tiền mặt, đơn vào bếp", "POST", "/api/payments/cash/confirm", 200,
            token=staff, body={"order_id": oid})
@@ -134,7 +134,7 @@ def main():
 
     print("\n5. Bếp làm món, trạm 2 giao")
     quick = place(1)
-    expect(api, "Nhận đơn thứ 2", "POST", f"/api/orders/{quick['id']}/check-in", 200,
+    expect(api, "Xác nhận đơn thứ 2", "POST", f"/api/orders/{quick['id']}/check-in", 200,
            token=staff, body={"payment_method": "CASH"})
     expect(api, "Thu tiền đơn thứ 2", "POST", "/api/payments/cash/confirm", 200,
            token=staff, body={"order_id": quick["id"]})
@@ -150,7 +150,7 @@ def main():
            token=kitchen, body={"status": "READY"})
     expect(api, "Nhân viên trạm 1 không xem được màn hình trạm 2 -> 403", "GET",
            "/api/orders/station/ready", 403, token=staff)
-    expect(api, "Nhân viên trạm 2 không nhận đơn ở trạm 1 -> 403", "GET",
+    expect(api, "Nhân viên trạm 2 không xác nhận đơn ở trạm 1 -> 403", "GET",
            "/api/orders/station/holds", 403, token=delivery)
     ready = expect(api, "Trạm 2 thấy đơn đã xong", "GET", "/api/orders/station/ready", 200, token=delivery)
     check("Đơn có trong danh sách trạm 2", any(o["id"] == oid for o in ready), ready)
@@ -181,7 +181,7 @@ def main():
     zp = place(1)
     expect(api, "Chưa tới trạm 1 thì chưa tạo được giao dịch", "POST", "/api/payments/zalopay/create",
            409, token=customer, body={"order_id": zp["id"]})
-    expect(api, "Trạm 1 nhận đơn, khách chọn ZaloPay", "POST", f"/api/orders/{zp['id']}/check-in", 200,
+    expect(api, "Trạm 1 xác nhận đơn, khách chọn ZaloPay", "POST", f"/api/orders/{zp['id']}/check-in", 200,
            token=staff, body={"payment_method": "ZALOPAY"})
     pay = expect(api, "Tạo giao dịch ZaloPay", "POST", "/api/payments/zalopay/create", 201,
                  token=customer, body={"order_id": zp["id"]})
@@ -279,7 +279,7 @@ def main():
 
     def paid_order(qty):
         o = place(qty)
-        expect(api, "Nhận đơn", "POST", f"/api/orders/{o['id']}/check-in", 200,
+        expect(api, "Xác nhận đơn", "POST", f"/api/orders/{o['id']}/check-in", 200,
                token=staff, body={"payment_method": "CASH"})
         expect(api, "Thu tiền mặt", "POST", "/api/payments/cash/confirm", 200,
                token=staff, body={"order_id": o["id"]})

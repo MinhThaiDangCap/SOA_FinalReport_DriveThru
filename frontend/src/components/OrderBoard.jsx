@@ -24,7 +24,7 @@ function minutesSince(iso) {
   return Math.max(0, Math.floor((Date.now() - t) / 60000))
 }
 
-/** Xe đã tới trạm 1 chưa (trạm 1 đã nhận đơn; đơn cũ dùng arrived_at / ARRIVED). */
+/** Xe đã tới trạm 1 chưa (trạm 1 đã xác nhận đơn; đơn cũ dùng arrived_at / ARRIVED). */
 export function hasArrived(order) {
   return !!order.checked_in_at || !!order.arrived_at || order.status === 'ARRIVED'
 }

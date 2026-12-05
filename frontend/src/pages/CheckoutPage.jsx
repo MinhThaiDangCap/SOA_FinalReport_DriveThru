@@ -142,7 +142,7 @@ export default function CheckoutPage() {
   return (
     <div className="checkout">
       <Link to={`/stations/${cart.stationId}`} className="back-link"><Icon name="arrowLeft" size={16} /> Quay lại menu</Link>
-      <h1>Xác nhận đơn</h1>
+      <h1>Kiểm tra đơn trước khi đặt</h1>
       <p className="checkout-station">Nhận món tại: <strong>{cart.stationName}</strong></p>
 
       <ul className="cart-list">

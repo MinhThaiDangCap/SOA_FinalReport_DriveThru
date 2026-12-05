@@ -9,7 +9,7 @@ def is_paid(order_id: int, sync: bool = False) -> bool:
 
     sync=True: payment-service hỏi lại ZaloPay các giao dịch đang chờ (khách vừa quét mã
     xong mà callback chưa tới). Thấy đã trả thì payment-service gọi ngược lại order-service
-    để xác nhận đơn, nên PHẢI gọi trước khi khóa dòng đơn hàng, tránh tự chờ khóa của mình.
+    để báo đơn đã trả tiền, nên PHẢI gọi trước khi khóa dòng đơn hàng, tránh tự chờ khóa của mình.
     """
     url = f"{config.PAYMENT_SERVICE_URL}/internal/payments/order/{order_id}/paid"
     headers = {"X-Internal-Key": config.INTERNAL_KEY}
