@@ -222,7 +222,7 @@ def test_overdue_hold_is_flagged_not_cancelled(client):
     assert holds[0]["id"] == oid and holds[0]["is_overdue"] is True
     assert holds[0]["status"] == "HOLD"                       # chưa bị hủy
     r = client.post(f"/api/orders/{oid}/cancel", headers=STAFF1)
-    assert r.json()["history"][-1]["note"] == "Nhân viên trạm 1 hủy đơn quá hạn giữ"
+    assert r.json()["history"][-1]["note"] == "Nhân viên trạm 1 hủy đơn quá giờ hẹn: đã gọi, khách xác nhận không tới"
 
 
 def test_cannot_cancel_after_payment(client):

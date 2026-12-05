@@ -539,8 +539,9 @@ def cancel_order(
 ):
     """Chỉ hủy được đơn CHƯA trả tiền (đang treo hoặc đang chờ thanh toán ở trạm 1).
 
-    Khách tự hủy đơn của mình. Nhân viên trạm 1 hủy đơn của chi nhánh, thường là đơn quá
-    hạn giữ (đã có số điện thoại để tự gọi khách nếu muốn). Hệ thống không tự hủy đơn.
+    UC08: khách tự hủy đơn của mình trước khi thanh toán.
+    UC41: nhân viên trạm 1 hủy đơn quá giờ hẹn sau khi gọi khách xác nhận không tới
+    (UC13 cũng gọi API này khi khách chọn hủy cả đơn vì món hết). Hệ thống không tự hủy đơn.
     Đã trả tiền thì đơn đã vào bếp, không hủy nữa, nên không bao giờ phải hoàn tiền.
     """
     order = get_order_or_404(db, order_id)
@@ -551,7 +552,8 @@ def cancel_order(
     else:
         ensure_station(user, order)
         who = "Nhân viên trạm 1"
-        note = f"{who} hủy đơn" + (" quá hạn giữ" if order.is_overdue else "")
+        note = (f"{who} hủy đơn quá giờ hẹn: đã gọi, khách xác nhận không tới"
+                if order.is_overdue else f"{who} hủy đơn theo yêu cầu khách")
 
     # Đơn đang trả ZaloPay: khách có thể vừa trả xong mà callback chưa tới. Hỏi
     # payment-service (tự tra cứu ZaloPay) TRƯỚC khi khóa đơn: nếu đã trả thì payment-service

@@ -173,9 +173,11 @@ function HoldCard({ order, soldOut, busy, onCheckIn, onCash, onCancel, onEditPla
             Sửa món
           </button>
         )}
-        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onCancel(order)}>
-          Hủy đơn
-        </button>
+        {order.is_overdue && (
+          <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => onCancel(order)}>
+            Hủy đơn (khách không tới)
+          </button>
+        )}
       </div>
     </li>
   )
@@ -682,18 +684,19 @@ export default function StationOne() {
       )}
       {cancelFor && (
         <ConfirmDialog
-          title={`Hủy đơn mã ${cancelFor.pickup_code}?`}
-          confirmLabel="Hủy đơn"
+          title={`Khách không tới, hủy đơn mã ${cancelFor.pickup_code}?`}
+          confirmLabel="Đã gọi, hủy đơn"
           cancelLabel="Giữ đơn"
           busy={busyId === cancelFor.id}
           onConfirm={() => run(cancelFor, () => cancelOrderByStaff(cancelFor.id), `Đã hủy đơn mã ${cancelFor.pickup_code}.`)}
           onCancel={() => setCancelFor(null)}
         >
           <p>
-            Xe <strong>{cancelFor.license_plate}</strong> · SĐT <strong>{cancelFor.contact_phone}</strong>.
-            {cancelFor.is_overdue ? ' Đơn đã quá hạn giữ.' : ' Đơn chưa quá hạn giữ.'} Đơn chưa thanh
-            toán nên không phải hoàn tiền.
+            Đơn đã quá giờ hẹn tới ({formatTime(cancelFor.hold_expires_at)}). Gọi số{' '}
+            <strong>{cancelFor.contact_phone}</strong> (xe <strong>{cancelFor.license_plate}</strong>) và chỉ hủy
+            khi khách xác nhận không tới. Khách vẫn tới thì bấm Giữ đơn.
           </p>
+          <p>Đơn chưa thanh toán nên không phải hoàn tiền.</p>
         </ConfirmDialog>
       )}
       {plateFor && (
