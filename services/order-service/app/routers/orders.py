@@ -540,7 +540,7 @@ def cancel_order(
     """Chỉ hủy được đơn CHƯA trả tiền (đang treo hoặc đang chờ thanh toán ở trạm 1).
 
     UC08: khách tự hủy đơn của mình trước khi thanh toán.
-    UC41: nhân viên trạm 1 hủy đơn quá giờ hẹn sau khi gọi khách xác nhận không tới
+    UC17: nhân viên trạm 1 hủy đơn quá giờ hẹn sau khi gọi khách xác nhận không tới
     (UC13 cũng gọi API này khi khách chọn hủy cả đơn vì món hết). Hệ thống không tự hủy đơn.
     Đã trả tiền thì đơn đã vào bếp, không hủy nữa, nên không bao giờ phải hoàn tiền.
     """
