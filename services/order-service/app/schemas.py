@@ -265,6 +265,21 @@ class LateStartRow(BaseModel):
     still_waiting: bool                  # bếp vẫn chưa nhận làm
 
 
+class OverrunRow(BaseModel):
+    """Đơn bếp đã bắt đầu làm nhưng xong muộn hơn giờ hẹn với khách."""
+    order_id: int
+    station_id: int
+    pickup_code: str | None
+    license_plate: str
+    items: list[str]
+    prep_minutes: int                    # số phút dự kiến làm cả đơn
+    started_at: datetime                 # bếp bấm "Bắt đầu làm"
+    estimated_ready_at: datetime         # giờ hẹn xong = started_at + prep_minutes
+    ready_at: datetime | None            # bếp bấm "Món đã xong" (None: vẫn đang làm)
+    overrun_minutes: int                 # trễ so với giờ hẹn (đang làm: tính tới bây giờ)
+    still_cooking: bool
+
+
 class LateStartStation(BaseModel):
     """Số liệu tổng của một cửa hàng (admin chỉ thấy phần này, không thấy từng đơn)."""
     station_id: int
@@ -274,6 +289,12 @@ class LateStartStation(BaseModel):
     late_rate: float
     avg_wait_minutes: float
     max_wait_minutes: int
+    started_orders: int = 0              # số đơn bếp đã bắt đầu làm
+    overrun_orders: int = 0              # số đơn làm quá giờ hẹn (kể cả đang làm)
+    cooking_overrun_now: int = 0         # đơn đang làm và đã qua giờ hẹn ngay lúc này
+    overrun_rate: float = 0.0            # overrun_orders / started_orders (0..1)
+    avg_overrun_minutes: float = 0.0
+    max_overrun_minutes: int = 0
 
 
 class LateStartReport(BaseModel):
@@ -286,5 +307,12 @@ class LateStartReport(BaseModel):
     late_rate: float                     # late_orders / kitchen_orders (0..1)
     avg_wait_minutes: float              # thời gian chờ bếp nhận trung bình (đơn đã nhận)
     max_wait_minutes: int
+    started_orders: int = 0              # số đơn bếp đã bắt đầu làm
+    overrun_orders: int = 0              # số đơn làm quá giờ hẹn (kể cả đang làm)
+    cooking_overrun_now: int = 0         # đơn đang làm và đã qua giờ hẹn ngay lúc này
+    overrun_rate: float = 0.0            # overrun_orders / started_orders (0..1)
+    avg_overrun_minutes: float = 0.0
+    max_overrun_minutes: int = 0
     stations: list[LateStartStation] = []  # tổng theo từng cửa hàng
     rows: list[LateStartRow]             # chỉ các đơn trễ, chờ lâu nhất trước (admin: luôn rỗng)
+    overrun_rows: list[OverrunRow] = []  # đơn làm quá giờ hẹn, trễ nhiều nhất trước (admin: luôn rỗng)

@@ -43,7 +43,7 @@ Toàn bộ tài liệu, giao diện và sơ đồ dùng đúng các từ dưới
 | **Nhân viên trạm 1** | `STAFF` | Có | Tìm đơn, tiếp nhận đơn, thu tiền mặt, sửa biển số, hủy đơn chưa thanh toán, xem món đang hết, xem đánh giá |
 | **Bếp** | `KITCHEN` | Có | Xem hàng đợi bếp, làm món, in phiếu, báo hết món |
 | **Nhân viên trạm 2** | `DELIVERY` | Có | Giao món |
-| **Quản lý cửa hàng** | `MANAGER` | Có | Mọi việc vận hành của cửa hàng mình (làm thay được trạm 1, bếp, trạm 2), duyệt báo hết món, bật / tắt món, theo dõi hành trình đơn, báo cáo đơn nhận trễ, thống kê, đánh giá, sửa thông tin cửa hàng, quản lý tài khoản nhân viên, bật / tắt mã giảm giá tại cửa hàng |
+| **Quản lý cửa hàng** | `MANAGER` | Có | Mọi việc vận hành của cửa hàng mình (làm thay được trạm 1, bếp, trạm 2), duyệt báo hết món, bật / tắt món, theo dõi hành trình đơn, báo cáo đơn trễ (nhận trễ, làm quá giờ hẹn), thống kê, đánh giá, sửa thông tin cửa hàng, quản lý tài khoản nhân viên, bật / tắt mã giảm giá tại cửa hàng |
 | **Quản trị viên** | `ADMIN` | Không | Quản lý cửa hàng, thực đơn, mã giảm giá, tài khoản (kể cả quản lý cửa hàng) cho cả chuỗi; duyệt báo hết món, bật / tắt món ở mọi cửa hàng; xem thống kê, báo cáo, đánh giá **dạng số liệu tổng**. **Không** xem hay thao tác từng đơn (API đơn hàng trả `403`) |
 | **ZaloPay Sandbox** | Hệ thống ngoài | — | Nhận thanh toán online, gửi callback, cho tra cứu trạng thái giao dịch |
 
@@ -117,7 +117,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC24 Duyệt báo hết món của bếp | | | | | CH | |
 | UC25 Bật / tắt món tại cửa hàng mình | | | | | CH | |
 | UC26 Theo dõi hành trình đơn | | | | | CH | |
-| UC27 Xem đơn bếp nhận trễ (kèm từng đơn) | | | | | CH | |
+| UC27 Xem đơn trễ: nhận trễ, làm quá giờ hẹn (kèm từng đơn) | | | | | CH | |
 | UC28 Xem doanh thu, số đơn của cửa hàng mình | | | | | CH | |
 | UC29 Xem đánh giá của cửa hàng mình | | CH | | | CH | |
 | UC30 Sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình | | | | | CH | |
@@ -129,7 +129,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | UC36 Tạo / sửa / xóa mã giảm giá, bật / tắt theo chuỗi hoặc từng cửa hàng | | | | | | ✔ |
 | UC37 Duyệt báo hết món, bật / tắt món ở mọi cửa hàng | | | | | | ✔ |
 | UC38 Xem thống kê toàn chuỗi | | | | | | Tổng |
-| UC39 Xem tỉ lệ đơn nhận trễ theo từng cửa hàng | | | | | | Tổng |
+| UC39 Xem tỉ lệ đơn trễ theo từng cửa hàng | | | | | | Tổng |
 | UC40 Xem đánh giá của mọi cửa hàng | | | | | | ✔ |
 
 ### 1.9. Bảng đặc tả use case
@@ -162,7 +162,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC24** | Duyệt báo hết món của bếp | Quản lý cửa hàng | `menu-service` | Chỉ báo của cửa hàng mình. Số báo trên tab, banner và tiếng báo; báo chờ quá 5 phút tô đỏ. **Tắt món** (`APPROVED`, tắt món luôn) hoặc **Vẫn còn** (`REJECTED`). |
 | **UC25** | Bật / tắt món tại cửa hàng mình | Quản lý cửa hàng | `menu-service` | Đổi `station_item_availability.is_available` của cửa hàng mình. Tắt món thì các báo hết món đang chờ của món đó tự được duyệt. Bếp không có quyền này. |
 | **UC26** | Theo dõi hành trình đơn | Quản lý cửa hàng | `order-service` | Từ `order_status_history`: đặt món trước → tiếp nhận đơn → thanh toán, vào bếp → bắt đầu làm → món đã xong → giao món (hoặc hủy); mỗi mốc có giờ, người làm và thời gian giữa 2 mốc. |
-| **UC27** | Xem đơn bếp nhận trễ (kèm từng đơn) | Quản lý cửa hàng | `order-service` | Đơn từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ. Số liệu tổng **và từng đơn** của cửa hàng mình: giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao. |
+| **UC27** | Xem đơn trễ: nhận trễ, làm quá giờ hẹn (kèm từng đơn) | Quản lý cửa hàng | `order-service` | Hai loại trễ, số liệu tổng **và từng đơn** của cửa hàng mình. **Nhận trễ**: từ lúc vào bếp tới lúc bếp bấm Bắt đầu làm mất từ ngưỡng (mặc định 10 phút) trở lên, kể cả đơn đang chờ; ghi giờ vào bếp, giờ nhận và người nhận, giờ hẹn xong, giờ món xong, giờ giao. **Làm quá giờ hẹn**: bếp đã bắt đầu làm nhưng bấm Món đã xong muộn hơn giờ hẹn với khách (giờ bắt đầu + số phút làm đơn) từ 1 phút trở lên, kể cả đơn đang làm đã qua giờ hẹn; ghi số phút trễ. Không cần bảng mới: tính từ `estimated_ready_at` và `order_status_history`. |
 | **UC28** | Xem doanh thu, số đơn của cửa hàng mình | Quản lý cửa hàng | `order-service`, `feedback-service` | Doanh thu hôm nay và tổng doanh thu, số đơn hôm nay, đơn đang xử lý, đơn hoàn thành, đơn đã hủy, điểm đánh giá của cửa hàng mình. |
 | **UC29** | Xem đánh giá của cửa hàng mình | Nhân viên trạm 1, Quản lý cửa hàng | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực (1–2 sao) của cửa hàng mình. |
 | **UC30** | Sửa tên, địa chỉ, giờ mở cửa của cửa hàng mình | Quản lý cửa hàng | `menu-service` | Chỉ cửa hàng mình (cửa hàng khác trả 403). **Không** mở / đóng cửa hàng: trường `is_active` gửi lên bị bỏ qua. |
@@ -174,7 +174,7 @@ Ghi chú cách vẽ: đường liền (không mũi tên) là tác nhân tham gia
 | **UC36** | Tạo / sửa / xóa mã giảm giá, bật / tắt theo chuỗi hoặc từng cửa hàng | Quản trị viên | `order-service` | Tạo, sửa, xóa mã; bật / tắt mã cho cả chuỗi hoặc tại một cửa hàng bất kỳ; xem cửa hàng nào đã tắt mã. |
 | **UC37** | Duyệt báo hết món, bật / tắt món ở mọi cửa hàng | Quản trị viên | `menu-service` | Như UC24, UC25 nhưng ở mọi cửa hàng, dùng khi cửa hàng chưa có quản lý hoặc cần hỗ trợ. |
 | **UC38** | Xem thống kê toàn chuỗi | Quản trị viên | `order-service`, `feedback-service` | Doanh thu, số đơn, điểm đánh giá của cả chuỗi và từng cửa hàng; **chỉ số liệu tổng**, không có danh sách đơn. |
-| **UC39** | Xem tỉ lệ đơn nhận trễ theo từng cửa hàng | Quản trị viên | `order-service` | Số đơn nhận trễ, tỉ lệ, thời gian chờ trung bình / lâu nhất của cả chuỗi và từng cửa hàng; **không** có danh sách từng đơn. |
+| **UC39** | Xem tỉ lệ đơn trễ theo từng cửa hàng | Quản trị viên | `order-service` | Cả hai loại trễ (nhận trễ, làm quá giờ hẹn): số đơn, tỉ lệ, số phút trung bình / lâu nhất của cả chuỗi và từng cửa hàng; **không** có danh sách từng đơn. |
 | **UC40** | Xem đánh giá của mọi cửa hàng | Quản trị viên | `feedback-service` | Điểm trung bình, số sao, góp ý tiêu cực của từng cửa hàng trong chuỗi. |
 
 ---

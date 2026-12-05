@@ -534,6 +534,45 @@ def test_late_start_report_for_manager(client):
                       "date_to": "2026-01-01"}, headers=mod1).status_code == 400
 
 
+def test_overrun_report_records_orders_finished_after_eta(client):
+    """Bếp đã bắt đầu làm nhưng xong muộn hơn giờ hẹn: hệ thống ghi nhận vào báo cáo."""
+    from app.database import get_db
+    from app.models import Order
+
+    done_late = in_kitchen(client)                    # xong trễ 5 phút
+    cooking_late = in_kitchen(client)                 # đang làm, đã quá hẹn 3 phút
+    on_time = in_kitchen(client)                      # xong đúng hẹn
+    other = place(client, {**BODY, "station_id": 2})["id"]
+    assert check_in(client, other, headers=auth(21, "STAFF", 2)).status_code == 200
+    paid(client, other)
+    for oid in (done_late, cooking_late, on_time):
+        set_status(client, oid, "PREPARING", KITCHEN1)
+    set_status(client, other, "PREPARING", auth(31, "KITCHEN", 2))
+    db = next(app.dependency_overrides[get_db]())
+    now = datetime.now(timezone.utc)
+    for oid, minutes in ((done_late, 5), (cooking_late, 3), (other, 8)):
+        db.get(Order, oid).estimated_ready_at = now - timedelta(minutes=minutes)
+    db.commit()
+    db.close()
+    for oid in (done_late, on_time):
+        set_status(client, oid, "READY", KITCHEN1)
+    set_status(client, other, "READY", auth(31, "KITCHEN", 2))
+
+    rep = client.get("/api/orders/reports/late-starts", headers=auth(50, "MANAGER", 1)).json()
+    assert (rep["started_orders"], rep["overrun_orders"], rep["cooking_overrun_now"]) == (3, 2, 1)
+    assert [r["order_id"] for r in rep["overrun_rows"]] == [done_late, cooking_late]   # trễ nhiều nhất trước
+    first, second = rep["overrun_rows"]
+    assert first["overrun_minutes"] == 5 and first["ready_at"] is not None and first["still_cooking"] is False
+    assert second["overrun_minutes"] == 3 and second["ready_at"] is None and second["still_cooking"] is True
+    assert rep["max_overrun_minutes"] == 5 and rep["avg_overrun_minutes"] == 4.0
+    assert rep["overrun_rate"] == round(2 / 3, 4)
+
+    admin = client.get("/api/orders/reports/late-starts", headers=auth(1, "ADMIN")).json()
+    assert admin["overrun_orders"] == 3 and admin["overrun_rows"] == []       # admin chỉ thấy số tổng
+    per = {st["station_id"]: st for st in admin["stations"]}
+    assert per[1]["overrun_orders"] == 2 and per[2]["overrun_orders"] == 1 and per[2]["max_overrun_minutes"] == 8
+
+
 def test_admin_sees_totals_only_not_order_process(client):
     """Admin quản lý cả chuỗi: không xem / thao tác từng đơn (trạm 1, bếp, trạm 2), chỉ xem số liệu tổng."""
     oid = place(client)["id"]

@@ -1,4 +1,4 @@
-"""Báo cáo cho quản lý cửa hàng (mod) / admin: đơn bị bếp nhận làm trễ.
+"""Báo cáo cho quản lý cửa hàng (mod) / admin: đơn trễ của bếp, gồm 2 loại.
 
 Mod thấy từng đơn trễ của cửa hàng mình. Admin quản lý cả chuỗi chỉ thấy số liệu tổng
 (toàn chuỗi và theo từng cửa hàng), không thấy chi tiết từng đơn.
@@ -6,6 +6,10 @@ Mod thấy từng đơn trễ của cửa hàng mình. Admin quản lý cả chu
 "Nhận làm trễ" = từ lúc đơn vào bếp (đã trả tiền ở trạm 1) tới lúc bếp bấm "Bắt đầu làm"
 mất từ threshold_minutes phút trở lên (mặc định AGING_MINUTES = 10, cùng mốc bếp thấy đơn tô đỏ).
 Đơn vẫn chưa được nhận mà đã chờ quá ngưỡng cũng tính là trễ.
+
+"Làm quá giờ hẹn" = bếp đã bấm "Bắt đầu làm" (lúc đó hệ thống hẹn giờ xong với khách) nhưng
+bấm "Món đã xong" muộn hơn giờ hẹn đó (từ OVERRUN_MIN_MINUTES phút trở lên). Đơn đang làm mà
+đã qua giờ hẹn cũng tính, số phút trễ tính tới bây giờ.
 
 Không cần bảng mới: mọi mốc thời gian lấy từ orders + order_status_history,
 vốn đã ghi lại mỗi lần đơn đổi trạng thái kèm người bấm.
@@ -21,13 +25,14 @@ from app.database import get_db
 from app.estimate import AGING_MINUTES, now_utc
 from app.models import Order, OrderStatus
 from app.pickup import VN_TZ, vn_today
-from app.schemas import LateStartReport, LateStartRow, LateStartStation
+from app.schemas import LateStartReport, LateStartRow, LateStartStation, OverrunRow
 from app.security import require_roles
 
 router = APIRouter(prefix="/api/orders/reports", tags=["reports"])
 
 S = OrderStatus
 MAX_DAYS = 92
+OVERRUN_MIN_MINUTES = 1   # trễ dưới 1 phút (bấm nút chậm vài giây) thì không tính
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -78,6 +83,7 @@ def late_starts(
     rows: list[LateStartRow] = []
     started_waits: list[float] = []
     waits_by_order: dict[Order, float] = {}
+    overruns: list[OverrunRow] = []
     for o in orders:
         confirmed = _utc(o.confirmed_at)
         started = _first(o, S.PREPARING.value)
@@ -88,6 +94,9 @@ def late_starts(
         if started_at is not None:
             started_waits.append(wait)
             waits_by_order[o] = wait
+            row = _overrun(o, started_at, now)
+            if row is not None:
+                overruns.append(row)
         if wait < threshold:
             continue
         ready = _first(o, S.READY.value)
@@ -118,13 +127,15 @@ def late_starts(
         )
 
     rows.sort(key=lambda r: (-r.wait_minutes, r.order_id))
-    total = _summary(orders, rows, started_waits)
+    overruns.sort(key=lambda r: (-r.overrun_minutes, r.order_id))
+    total = _summary(orders, rows, started_waits, overruns)
     per_station = []
     for sid in sorted({o.station_id for o in orders}):
         s_orders = [o for o in orders if o.station_id == sid]
         s_rows = [r for r in rows if r.station_id == sid]
         s_waits = [w for o, w in waits_by_order.items() if o.station_id == sid]
-        per_station.append(LateStartStation(station_id=sid, **_summary(s_orders, s_rows, s_waits)))
+        s_over = [r for r in overruns if r.station_id == sid]
+        per_station.append(LateStartStation(station_id=sid, **_summary(s_orders, s_rows, s_waits, s_over)))
     return LateStartReport(
         date_from=date_from,
         date_to=date_to,
@@ -133,10 +144,40 @@ def late_starts(
         stations=per_station,
         # Admin chỉ thấy số liệu tổng, không thấy từng đơn (hành trình khách, trạm 1, bếp, trạm 2)
         rows=[] if user["role"] == "ADMIN" else rows,
+        overrun_rows=[] if user["role"] == "ADMIN" else overruns,
     )
 
 
-def _summary(orders: list[Order], rows: list[LateStartRow], started_waits: list[float]) -> dict:
+def _overrun(o: Order, started_at: datetime, now: datetime) -> OverrunRow | None:
+    """Đơn đã bắt đầu làm: xong (hoặc tới giờ này vẫn chưa xong) muộn hơn giờ hẹn thì trả về một dòng."""
+    eta = _utc(o.estimated_ready_at)
+    if eta is None:
+        return None
+    ready = _first(o, S.READY.value)
+    ready_at = _utc(ready.changed_at) if ready else None
+    if ready_at is None and o.status != S.PREPARING.value:
+        return None  # đơn bị hủy giữa chừng: không tính
+    late = ((ready_at or now) - eta).total_seconds() / 60
+    if late < OVERRUN_MIN_MINUTES:
+        return None
+    return OverrunRow(
+        order_id=o.id,
+        station_id=o.station_id,
+        pickup_code=o.pickup_code,
+        license_plate=o.license_plate,
+        items=[f"{i.quantity} × {i.item_name}" for i in o.items],
+        prep_minutes=o.prep_minutes,
+        started_at=started_at,
+        estimated_ready_at=eta,
+        ready_at=ready_at,
+        overrun_minutes=round(late),
+        still_cooking=ready_at is None,
+    )
+
+
+def _summary(
+    orders: list[Order], rows: list[LateStartRow], started_waits: list[float], overruns: list[OverrunRow]
+) -> dict:
     kitchen_orders = len(started_waits) + sum(1 for o in orders if o.status == S.CONFIRMED.value)
     all_waits = started_waits + [r.wait_minutes for r in rows if r.still_waiting]
     return {
@@ -146,4 +187,11 @@ def _summary(orders: list[Order], rows: list[LateStartRow], started_waits: list[
         "late_rate": round(len(rows) / kitchen_orders, 4) if kitchen_orders else 0.0,
         "avg_wait_minutes": round(sum(started_waits) / len(started_waits), 1) if started_waits else 0.0,
         "max_wait_minutes": round(max(all_waits)) if all_waits else 0,
+        # Làm quá giờ hẹn: tính trên các đơn bếp đã bắt đầu làm
+        "started_orders": len(started_waits),
+        "overrun_orders": len(overruns),
+        "cooking_overrun_now": sum(1 for r in overruns if r.still_cooking),
+        "overrun_rate": round(len(overruns) / len(started_waits), 4) if started_waits else 0.0,
+        "avg_overrun_minutes": round(sum(r.overrun_minutes for r in overruns) / len(overruns), 1) if overruns else 0.0,
+        "max_overrun_minutes": max((r.overrun_minutes for r in overruns), default=0),
     }
